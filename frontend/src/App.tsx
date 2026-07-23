@@ -1,0 +1,61 @@
+import { useEffect } from 'react'
+import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { LoaderCircle } from 'lucide-react'
+import { api, setCSRF } from '@/lib/api'
+import type { AuthStatus } from '@/types'
+import { AdminLayout } from '@/components/admin-layout'
+import { AuthPage } from '@/pages/auth-page'
+import { DashboardPage } from '@/pages/dashboard-page'
+import { ServiceFormPage } from '@/pages/service-form-page'
+import { ServiceDetailPage } from '@/pages/service-detail-page'
+import { PostsPage } from '@/pages/posts-page'
+import { PostFormPage } from '@/pages/post-form-page'
+import { PostDetailPage } from '@/pages/post-detail-page'
+import { SecurityPage } from '@/pages/security-page'
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } },
+})
+
+export default function App() {
+  const client = useQueryClient()
+  const status = useQuery({ queryKey: ['auth-status'], queryFn: api.status, staleTime: 0 })
+
+  useEffect(() => {
+    if (status.data?.csrfToken) setCSRF(status.data.csrfToken)
+  }, [status.data])
+
+  useEffect(() => {
+    const expired = () => client.invalidateQueries({ queryKey: ['auth-status'] })
+    window.addEventListener('vault:unauthorized', expired)
+    return () => window.removeEventListener('vault:unauthorized', expired)
+  }, [client])
+
+  if (status.isLoading) return <div className="grid min-h-screen place-items-center bg-background"><LoaderCircle className="h-8 w-8 animate-spin text-primary" /></div>
+  if (status.isError || !status.data) return <div className="grid min-h-screen place-items-center p-6 text-center"><div><h1 className="text-xl font-semibold">无法连接 Service Vault</h1><p className="mt-2 text-sm text-muted-foreground">请检查服务日志和 /api/healthz。</p></div></div>
+
+  const updateAuth = (next: AuthStatus) => client.setQueryData(['auth-status'], next)
+  if (status.data.setupRequired || !status.data.authenticated) {
+    return <AuthPage status={status.data} onAuthenticated={(csrfToken) => { setCSRF(csrfToken); updateAuth({ ...status.data!, setupRequired: false, authenticated: true, csrfToken }) }} />
+  }
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AdminLayout onLoggedOut={(csrfToken) => updateAuth({ ...status.data!, authenticated: false, serviceCount: 0, csrfToken })} />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="services/new" element={<ServiceFormPage />} />
+          <Route path="services/:id" element={<ServiceDetailPage />} />
+          <Route path="services/:id/edit" element={<ServiceFormPage />} />
+          <Route path="posts" element={<PostsPage />} />
+          <Route path="posts/new" element={<PostFormPage />} />
+          <Route path="posts/:id" element={<PostDetailPage />} />
+          <Route path="posts/:id/edit" element={<PostFormPage />} />
+          <Route path="security" element={<SecurityPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}

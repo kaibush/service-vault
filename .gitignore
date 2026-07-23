@@ -1,0 +1,13 @@
+.env
+data/
+frontend/node_modules/
+frontend/dist/
+internal/webui/dist/*
+!internal/webui/dist/index.html
+*.log
+# 本地编译产物，不应提交
+/service-vault
+/ca-certificates.crt
+go.sum
+# 本地工具/编辑器设置
+.claude/

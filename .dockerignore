@@ -1,0 +1,12 @@
+.env
+.git
+.gitignore
+data
+frontend/node_modules
+frontend/dist
+internal/webui/dist
+**/.DS_Store
+**/__pycache__
+README.md
+deploy-service-vault.sh
+update-service-vault.sh

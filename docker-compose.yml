@@ -1,0 +1,32 @@
+services:
+  service-vault:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: service-vault:latest
+    container_name: service-vault
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      VAULT_ADDRESS: :8088
+      VAULT_DATA_DIR: /data
+      VAULT_COOKIE_SECURE: "true"
+      VAULT_MAX_UPLOAD_MB: "8"
+      TMPDIR: /tmp
+      GOMEMLIMIT: 96MiB
+    ports:
+      - "127.0.0.1:8088:8088"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    user: "65532:65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 128m
+    stop_grace_period: 15s
