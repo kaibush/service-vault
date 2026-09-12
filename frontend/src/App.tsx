@@ -32,12 +32,38 @@ export default function App() {
     return () => window.removeEventListener('vault:unauthorized', expired)
   }, [client])
 
-  if (status.isLoading) return <div className="grid min-h-screen place-items-center bg-background"><LoaderCircle className="h-8 w-8 animate-spin text-primary" /></div>
-  if (status.isError || !status.data) return <div className="grid min-h-screen place-items-center p-6 text-center"><div><h1 className="text-xl font-semibold">无法连接 Service Vault</h1><p className="mt-2 text-sm text-muted-foreground">请检查服务日志和 /api/healthz。</p></div></div>
+  if (status.isLoading) {
+    return (
+      <div className="grid min-h-svh place-items-center bg-background">
+        <div className="flex flex-col items-center gap-3 text-muted-foreground">
+          <LoaderCircle className="size-8 animate-spin text-primary" />
+          <p className="text-sm tracking-wide">正在打开 Service Vault…</p>
+        </div>
+      </div>
+    )
+  }
+  if (status.isError || !status.data) {
+    return (
+      <div className="grid min-h-svh place-items-center p-6 text-center">
+        <div>
+          <h1 className="text-xl font-semibold">无法连接 Service Vault</h1>
+          <p className="mt-2 text-sm text-muted-foreground">请检查服务日志和 /api/healthz。</p>
+        </div>
+      </div>
+    )
+  }
 
   const updateAuth = (next: AuthStatus) => client.setQueryData(['auth-status'], next)
   if (status.data.setupRequired || !status.data.authenticated) {
-    return <AuthPage status={status.data} onAuthenticated={(csrfToken) => { setCSRF(csrfToken); updateAuth({ ...status.data!, setupRequired: false, authenticated: true, csrfToken }) }} />
+    return (
+      <AuthPage
+        status={status.data}
+        onAuthenticated={(csrfToken) => {
+          setCSRF(csrfToken)
+          updateAuth({ ...status.data!, setupRequired: false, authenticated: true, csrfToken })
+        }}
+      />
+    )
   }
 
   return (

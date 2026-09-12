@@ -1,8 +1,10 @@
 import { FormEvent, useState } from 'react'
-import { KeyRound, LoaderCircle, LockKeyhole, ServerCog, ShieldCheck } from 'lucide-react'
+import { LoaderCircle, LockKeyhole } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { AuthStatus } from '@/types'
+import { Logo } from '@/components/logo'
+import { PasswordInput } from '@/components/password-input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -32,45 +34,47 @@ export function AuthPage({ status, onAuthenticated }: { status: AuthStatus; onAu
   }
 
   return (
-    <main className="relative grid min-h-screen place-items-center overflow-hidden bg-muted/30 p-4">
-      <div className="pointer-events-none absolute -left-24 top-0 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-blue-400/10 blur-3xl" />
-      <div className="relative w-full max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary text-primary-foreground shadow-lg"><ServerCog className="h-6 w-6" /></div>
-          <div><h1 className="text-xl font-bold">Service Vault</h1><p className="text-xs text-muted-foreground">Private service dashboard</p></div>
+    <main className="grid min-h-svh place-items-center bg-background p-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-5 flex items-center gap-2.5">
+          <Logo className="size-8" />
+          <div>
+            <div className="text-sm font-semibold tracking-tight">Service Vault</div>
+            <div className="text-xs text-muted-foreground">私人服务资料库</div>
+          </div>
         </div>
-        <Card className="shadow-soft">
-          <CardHeader>
-            <div className="mb-2 grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary">{setup ? <ShieldCheck className="h-5 w-5" /> : <LockKeyhole className="h-5 w-5" />}</div>
-            <CardTitle>{setup ? '首次初始化' : '管理员登录'}</CardTitle>
-            <CardDescription>{setup ? '使用部署时生成的初始化令牌设置唯一的管理密码。' : '这是你的私人服务资料库，请输入管理密码。'}</CardDescription>
+        <Card className="gap-0 py-0">
+          <CardHeader className="border-b py-4">
+            <CardTitle className="text-base">{setup ? '首次初始化' : '登录'}</CardTitle>
+            <CardDescription className="mt-1">
+              {setup ? '使用部署时生成的初始化令牌设置管理密码。' : '输入管理密码进入工作台。'}
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            <form className="space-y-5" onSubmit={submit}>
+          <CardContent className="py-4">
+            <form className="space-y-3.5" onSubmit={submit} noValidate>
               {setup && (
                 <div className="form-field">
                   <Label htmlFor="setup-token">初始化令牌</Label>
-                  <div className="relative"><KeyRound className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input id="setup-token" className="pl-9 font-mono" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} autoComplete="off" required /></div>
-                  <p className="text-xs text-muted-foreground">在服务器执行文档中的令牌查看命令获取，不会写入部署日志。</p>
+                  <Input id="setup-token" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} autoComplete="off" required />
                 </div>
               )}
               <div className="form-field">
-                <Label htmlFor="admin-password">管理密码</Label>
-                <Input id="admin-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={setup ? 'new-password' : 'current-password'} minLength={12} maxLength={72} required />
-                {setup && <p className="text-xs text-muted-foreground">至少 12 个字符，最多 72 个 UTF-8 字节。</p>}
+                <Label htmlFor="admin-password">{setup ? '管理密码' : '密码'}</Label>
+                <PasswordInput id="admin-password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={setup ? 'new-password' : 'current-password'} minLength={12} maxLength={72} required />
               </div>
               {setup && (
                 <div className="form-field">
                   <Label htmlFor="confirm-password">确认密码</Label>
-                  <Input id="confirm-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={72} required />
+                  <PasswordInput id="confirm-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={12} maxLength={72} required />
                 </div>
               )}
-              <Button className="w-full" type="submit" disabled={loading}>{loading && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}{setup ? '完成初始化' : '登录'}</Button>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? <LoaderCircle className="size-4 animate-spin" /> : <LockKeyhole className="size-4" />}
+                {setup ? '完成初始化' : '进入工作台'}
+              </Button>
             </form>
           </CardContent>
         </Card>
-        <p className="mt-5 text-center text-xs text-muted-foreground">账号、密码、备注和截图均在服务器端加密保存</p>
       </div>
     </main>
   )

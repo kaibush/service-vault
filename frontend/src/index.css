@@ -1,75 +1,281 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --app-header-height: 3.25rem;
+  --radius: 0.5rem;
+  --background: oklch(0.975 0.003 250);
+  --foreground: oklch(0.2 0.02 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 250);
+  --primary: oklch(0.55 0.19 255);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96 0.005 250);
+  --secondary-foreground: oklch(0.28 0.03 250);
+  --muted: oklch(0.96 0.005 250);
+  --muted-foreground: oklch(0.5 0.02 250);
+  --accent: oklch(0.96 0.005 250);
+  --accent-foreground: oklch(0.2 0.02 250);
+  --destructive: oklch(0.55 0.2 25);
+  --border: oklch(0.9 0.01 250);
+  --input: oklch(0.9 0.01 250);
+  --ring: oklch(0.55 0.19 255);
+  --success: oklch(0.5 0.12 250);
+  --success-foreground: oklch(0.3 0.08 250);
+  --warning: oklch(0.5 0.12 250);
+  --warning-foreground: oklch(0.3 0.08 250);
+  --info: oklch(0.55 0.19 255);
+  --info-foreground: oklch(0.32 0.1 255);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.2 0.02 250);
+  --sidebar-primary: oklch(0.55 0.19 255);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.95 0.01 250);
+  --sidebar-accent-foreground: oklch(0.28 0.06 255);
+  --sidebar-border: oklch(0.9 0.01 250);
+  --sidebar-ring: oklch(0.55 0.19 255);
+}
+
+.dark {
+  --background: oklch(0.2 0.01 250);
+  --foreground: oklch(0.97 0.005 250);
+  --card: oklch(0.23 0.012 250);
+  --card-foreground: oklch(0.97 0.005 250);
+  --popover: oklch(0.23 0.012 250);
+  --popover-foreground: oklch(0.97 0.005 250);
+  --primary: oklch(0.7 0.15 255);
+  --primary-foreground: oklch(0.16 0.04 255);
+  --secondary: oklch(0.28 0.015 250);
+  --secondary-foreground: oklch(0.97 0.005 250);
+  --muted: oklch(0.28 0.015 250);
+  --muted-foreground: oklch(0.72 0.02 250);
+  --accent: oklch(0.28 0.015 250);
+  --accent-foreground: oklch(0.97 0.005 250);
+  --destructive: oklch(0.68 0.18 25);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.7 0.15 255);
+  --success: oklch(0.7 0.12 255);
+  --success-foreground: oklch(0.86 0.06 255);
+  --warning: oklch(0.7 0.12 255);
+  --warning-foreground: oklch(0.86 0.06 255);
+  --info: oklch(0.7 0.15 255);
+  --info-foreground: oklch(0.86 0.06 255);
+  --sidebar: oklch(0.18 0.01 250);
+  --sidebar-foreground: oklch(0.97 0.005 250);
+  --sidebar-primary: oklch(0.7 0.15 255);
+  --sidebar-primary-foreground: oklch(0.16 0.04 255);
+  --sidebar-accent: oklch(0.28 0.02 255);
+  --sidebar-accent-foreground: oklch(0.9 0.04 255);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.7 0.15 255);
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.65rem;
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
   }
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 5.8%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 42%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
+  html {
+    @apply overflow-x-hidden;
   }
-  * { @apply border-border; }
-  html { color-scheme: light; }
-  html.dark { color-scheme: dark; }
-  body { @apply min-h-screen bg-background text-foreground antialiased; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply min-h-svh bg-background font-sans text-[15px] text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 @layer components {
-  .page-header { @apply mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between; }
-  .page-title { @apply text-2xl font-bold tracking-tight sm:text-3xl; }
-  .page-description { @apply text-sm text-muted-foreground; }
-  .form-field { @apply space-y-2; }
-  .field-error { @apply text-sm font-medium text-destructive; }
-  .markdown-body { @apply max-w-none break-words text-sm leading-7; }
-  .markdown-body h1 { @apply mb-4 mt-7 text-2xl font-bold; }
-  .markdown-body h2 { @apply mb-3 mt-6 text-xl font-semibold; }
-  .markdown-body h3 { @apply mb-2 mt-5 text-lg font-semibold; }
-  .markdown-body p { @apply my-3; }
-  .markdown-body ul { @apply my-3 list-disc pl-6; }
-  .markdown-body ol { @apply my-3 list-decimal pl-6; }
-  .markdown-body blockquote { @apply my-4 border-l-4 border-primary/40 pl-4 text-muted-foreground; }
-  .markdown-body code { @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.9em]; }
-  .markdown-body pre { @apply my-4 overflow-x-auto rounded-lg bg-slate-950 p-4 text-slate-50; }
-  .markdown-body pre code { @apply bg-transparent p-0; }
-  .markdown-body a { @apply text-primary underline underline-offset-4; }
-  .markdown-body table { @apply my-4 w-full border-collapse text-sm; }
-  .markdown-body th, .markdown-body td { @apply border px-3 py-2 text-left; }
+  .page-shell {
+    @apply relative w-full;
+  }
+  .page-header {
+    @apply mb-5 flex flex-wrap items-center justify-between gap-3;
+  }
+  .page-kicker {
+    @apply mb-1 text-xs font-medium tracking-wider text-muted-foreground uppercase;
+  }
+  .page-title {
+    @apply text-xl font-bold tracking-tight;
+  }
+  .page-description {
+    @apply mt-1 max-w-2xl text-sm leading-6 text-muted-foreground;
+  }
+  .form-field {
+    @apply space-y-1.5;
+  }
+  .field-error {
+    @apply text-xs font-medium text-destructive;
+  }
+  .vault-card {
+    @apply relative overflow-hidden rounded-lg border bg-card transition-[border-color,box-shadow] duration-150;
+  }
+  .vault-card:hover {
+    @apply border-foreground/20 shadow-sm;
+  }
+  .vault-card:focus-visible {
+    @apply border-ring ring-[3px] ring-ring/40 outline-none;
+  }
+  .vault-row {
+    @apply relative flex cursor-pointer items-center gap-3 border-b px-3 py-2.5 last:border-0 transition-colors duration-150;
+  }
+  .vault-row:hover,
+  .vault-row:focus-visible {
+    @apply bg-muted/50 outline-none;
+  }
+  .vault-note-item {
+    @apply cursor-pointer;
+  }
+  .vault-note-item:focus-visible {
+    @apply ring-[3px] ring-ring/40 outline-none;
+  }
+}
+
+@keyframes vault-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vault-enter {
+  animation: vault-enter 280ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-card,
+  .vault-row,
+  .vault-note-item {
+    transition: none !important;
+    transform: none !important;
+  }
+  .vault-card:hover {
+    transform: none !important;
+  }
+  .vault-enter {
+    animation: none !important;
+  }
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.markdown-body {
+  @apply max-w-none break-words text-[15px] leading-7;
+}
+.markdown-body h1 { @apply mb-3 mt-5 text-2xl font-bold tracking-tight; }
+.markdown-body h2 { @apply mb-2.5 mt-4 text-xl font-semibold; }
+.markdown-body h3 { @apply mb-2 mt-3 text-base font-semibold; }
+.markdown-body p { @apply my-2; }
+.markdown-body ul { @apply my-2 list-disc pl-5; }
+.markdown-body ol { @apply my-2 list-decimal pl-5; }
+.markdown-body blockquote { @apply my-3 border-l-2 border-primary/40 pl-3 text-muted-foreground; }
+.markdown-body code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]; }
+.markdown-body pre { @apply my-3 overflow-x-auto rounded-lg bg-zinc-950 p-3 text-slate-50; }
+.markdown-body pre code { @apply bg-transparent p-0; }
+.markdown-body a { @apply text-primary underline underline-offset-4; }
+.markdown-body table { @apply my-3 w-full border-collapse text-sm; }
+.markdown-body th, .markdown-body td { @apply border px-2 py-1.5 text-left; }
+
+.md-editor, .md-editor-preview {
+  --md-bk-color: var(--background) !important;
+  --md-bk-color-outstand: var(--card) !important;
+  --md-border-color: var(--border) !important;
+  --md-color: var(--foreground) !important;
+  font-family: inherit !important;
+}
+.md-editor {
+  border-color: var(--border) !important;
+  border-radius: var(--radius) !important;
+  overflow: hidden;
+}
+.md-editor-toolbar-wrapper, .md-editor-footer {
+  background: color-mix(in oklch, var(--muted) 70%, transparent) !important;
+  border-color: var(--border) !important;
+}
+.vault-md-editor .md-editor {
+  height: 100%;
+}
+.vault-md-preview {
+  height: 100%;
+  background: transparent !important;
+}
+.vault-md-preview.md-editor,
+.vault-md-preview.md-editor-preview {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.vault-md-preview .md-editor-preview-wrapper,
+.vault-md-preview .md-editor-preview {
+  background: transparent !important;
+}
+
+[cmdk-group-heading] {
+  padding: 0.35rem 0.5rem 0.2rem;
+}
+[cmdk-item][data-selected='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }

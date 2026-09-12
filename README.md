@@ -9,7 +9,7 @@
 ## 架构与资源占用
 
 - 后端：Go + Gin，所有业务接口位于 `/api/*`；
-- 前端：基于 shadcn-admin 结构的 React + TypeScript + Tailwind + shadcn/ui；
+- 前端：React + TypeScript + Tailwind 4 + shadcn/ui（grok-iq 风格的顶栏 + 侧栏工作台）；
 - 前端数据与表单：TanStack Query、React Hook Form、Zod；
 - 数据库：SQLite WAL，限制为一个连接并将 SQLite 页面缓存控制为约 4 MiB；
 - 生产运行：前端构建结果嵌入 Go 二进制，容器内没有 Python、Node、Nginx 或其他常驻进程；
@@ -23,9 +23,10 @@ Go 和 Node 只在宿主机本地构建时使用，不会进入最终镜像，�
 - 仅有一个管理员，无用户名，使用管理密码登录；
 - 服务卡片新增、查看、编辑、删除、收藏、搜索和分类筛选；
 - 保存网址、账号、密码、分类和标签；
-- Markdown 富文本说明，支持表格、列表、链接和代码块；
+- Markdown 富文本说明，使用开源 md-editor-rt 编辑器，支持工具栏、分栏预览、目录、表格、列表、代码块和待办；
 - 每个服务最多 10 张截图，支持 PNG、JPEG、GIF、WebP；
-- 响应式 shadcn-admin 侧栏界面和暗色主题；
+- 响应式顶栏 + 侧栏工作台，支持浅色 / 深色 / 跟随系统；
+- 笔记工作区：左侧列表搜索与标签筛选，右侧实时编辑，已有笔记自动保存；
 - 修改管理密码后，其他浏览器的旧会话立即失效；
 - 登录失败限速、CSRF、安全 Cookie、CSP、禁止 iframe 和敏感响应不缓存；
 - `/api/healthz` 健康检查。

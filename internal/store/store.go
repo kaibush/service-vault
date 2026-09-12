@@ -321,7 +321,7 @@ func (s *Store) ListServices(ctx context.Context, query, category string) ([]Ser
 		arguments = append(arguments, category)
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+serviceColumns+` FROM services s WHERE `+strings.Join(conditions, " AND ")+` ORDER BY s.favorite DESC,s.title COLLATE NOCASE`,
+		`SELECT `+serviceColumns+` FROM services s WHERE `+strings.Join(conditions, " AND ")+` ORDER BY s.favorite DESC,s.created_at DESC,s.id DESC`,
 		arguments...)
 	if err != nil {
 		return nil, err
