@@ -3,6 +3,7 @@ import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { LoaderCircle } from 'lucide-react'
 import { api, setCSRF } from '@/lib/api'
+import { syncVisoraUser } from '@/lib/visora'
 import type { AuthStatus } from '@/types'
 import { AdminLayout } from '@/components/admin-layout'
 import { AuthPage } from '@/pages/auth-page'
@@ -25,6 +26,15 @@ export default function App() {
   useEffect(() => {
     if (status.data?.csrfToken) setCSRF(status.data.csrfToken)
   }, [status.data])
+
+  useEffect(() => {
+    if (status.isLoading || !status.data) return
+    if (status.data.authenticated && !status.data.setupRequired) {
+      syncVisoraUser({ id: 'admin', name: '管理员' })
+      return
+    }
+    syncVisoraUser(null)
+  }, [status.isLoading, status.data])
 
   useEffect(() => {
     const expired = () => client.invalidateQueries({ queryKey: ['auth-status'] })
