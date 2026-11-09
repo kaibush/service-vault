@@ -10,10 +10,8 @@ import { AuthPage } from '@/pages/auth-page'
 import { DashboardPage } from '@/pages/dashboard-page'
 import { ServiceFormPage } from '@/pages/service-form-page'
 import { ServiceDetailPage } from '@/pages/service-detail-page'
-import { PostsPage } from '@/pages/posts-page'
-import { PostFormPage } from '@/pages/post-form-page'
-import { PostDetailPage } from '@/pages/post-detail-page'
-import { SecurityPage } from '@/pages/security-page'
+import { NotesWorkspace } from '@/pages/notes-workspace'
+import { SettingsPage } from '@/pages/settings-page'
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } },
@@ -58,6 +56,7 @@ export default function App() {
         <div>
           <h1 className="text-xl font-semibold">无法连接 Service Vault</h1>
           <p className="mt-2 text-sm text-muted-foreground">请检查服务日志和 /api/healthz。</p>
+          <button type="button" onClick={() => status.refetch()} className="mt-4 rounded-lg border bg-card px-4 py-2 text-sm">重新连接</button>
         </div>
       </div>
     )
@@ -84,11 +83,9 @@ export default function App() {
           <Route path="services/new" element={<ServiceFormPage />} />
           <Route path="services/:id" element={<ServiceDetailPage />} />
           <Route path="services/:id/edit" element={<ServiceFormPage />} />
-          <Route path="posts" element={<PostsPage />} />
-          <Route path="posts/new" element={<PostFormPage />} />
-          <Route path="posts/:id" element={<PostDetailPage />} />
-          <Route path="posts/:id/edit" element={<PostFormPage />} />
-          <Route path="security" element={<SecurityPage />} />
+          <Route path="posts/*" element={<NotesWorkspace />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="security" element={<Navigate to="/settings?tab=security" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

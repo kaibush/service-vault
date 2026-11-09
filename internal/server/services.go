@@ -197,6 +197,9 @@ func (s *Server) deleteService(c *gin.Context) {
 		return
 	}
 	for _, name := range names {
+		if strings.HasPrefix(name, "https://") {
+			continue
+		}
 		if err := s.files.Delete(name); err != nil {
 			slog.Warn("删除服务后遗留了截图文件", "stored_name", name, "error", err)
 		}
@@ -263,6 +266,20 @@ func (s *Server) uploadScreenshot(c *gin.Context) {
 		return
 	} else if err != nil {
 		writeError(c, http.StatusInternalServerError, "无法读取服务")
+		return
+	}
+	if cfg, err := s.loadStorageSettings(c.Request.Context()); err == nil && cfg.Enabled {
+		attachment, ok := s.uploadR2Attachment(c)
+		if !ok {
+			return
+		}
+		attachment.ServiceID = serviceID
+		saved, err := s.store.AddScreenshot(c.Request.Context(), attachment)
+		if err != nil {
+			writeError(c, 500, "附件已上传，但关联服务失败")
+			return
+		}
+		c.JSON(http.StatusCreated, saved)
 		return
 	}
 	count, err := s.store.ScreenshotCount(c.Request.Context(), serviceID)
@@ -339,6 +356,10 @@ func (s *Server) screenshotContent(c *gin.Context) {
 		writeError(c, http.StatusInternalServerError, "无法读取截图")
 		return
 	}
+	if strings.HasPrefix(screenshot.StoredName, "https://") {
+		c.Redirect(http.StatusFound, screenshot.StoredName)
+		return
+	}
 	content, err := s.files.Read(screenshot.StoredName)
 	if err != nil {
 		writeError(c, http.StatusInternalServerError, "无法解密截图，请检查主密钥")
@@ -364,9 +385,11 @@ func (s *Server) deleteScreenshot(c *gin.Context) {
 		writeError(c, http.StatusInternalServerError, "无法读取截图")
 		return
 	}
-	if err := s.files.Delete(screenshot.StoredName); err != nil {
-		writeError(c, http.StatusInternalServerError, "无法删除加密截图文件")
-		return
+	if !strings.HasPrefix(screenshot.StoredName, "https://") {
+		if err := s.files.Delete(screenshot.StoredName); err != nil {
+			writeError(c, http.StatusInternalServerError, "无法删除加密截图文件")
+			return
+		}
 	}
 	if _, err := s.store.DeleteScreenshot(c.Request.Context(), id); err != nil {
 		writeError(c, http.StatusInternalServerError, "无法删除截图信息")

@@ -2,18 +2,20 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Command } from 'cmdk'
-import { Boxes, KeyRound, NotebookPen, Plus, Search, Star } from 'lucide-react'
+import { Boxes, Cloud, KeyRound, NotebookPen, Plus, Search, Star } from 'lucide-react'
 import { api } from '@/lib/api'
 import { hostnameFromUrl } from '@/lib/utils'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { ServiceAvatar } from '@/components/service-avatar'
 import { Kbd } from '@/components/ui/kbd'
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const services = useQuery({ queryKey: ['services', '', ''], queryFn: () => api.services(), enabled: open })
-  const posts = useQuery({ queryKey: ['posts', ''], queryFn: () => api.posts(), enabled: open })
+  const debouncedQuery = useDebouncedValue(query.trim(), 200)
+  const services = useQuery({ queryKey: ['services', 'all'], queryFn: () => api.services(), enabled: open })
+  const posts = useQuery({ queryKey: debouncedQuery ? ['posts', 'search', debouncedQuery] : ['posts', 'all'], queryFn: () => api.posts(debouncedQuery), enabled: open })
 
   useEffect(() => {
     if (!open) setQuery('')
@@ -33,15 +35,23 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const filteredPosts = useMemo(() => {
     const items = posts.data?.posts ?? []
-    const q = query.trim().toLowerCase()
-    if (!q) return items.slice(0, 6)
-    return items.filter((item) => `${item.title} ${item.tags} ${item.excerpt}`.toLowerCase().includes(q)).slice(0, 6)
+    return items.slice(0, 8)
   }, [query, posts.data?.posts])
+
+  const actions = [
+    { path: '/services/new', icon: Plus, title: '新增服务', hint: '创建一张服务卡片' },
+    { path: '/posts/new', icon: Plus, title: '新增笔记', hint: '打开 Markdown 工作区' },
+    { path: '/', icon: Boxes, title: '服务卡片', hint: '返回工作台' },
+    { path: '/posts', icon: NotebookPen, title: '笔记', hint: '全部笔记' },
+    { path: '/settings?tab=security', icon: KeyRound, title: '安全设置', hint: '修改管理密码' },
+    { path: '/settings?tab=storage', icon: Cloud, title: 'R2 图片与附件存储', hint: '配置图床、附件上传与连接验证' },
+  ].filter((action) => `${action.title} ${action.hint}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className="w-[min(92vw,36rem)] gap-0 overflow-hidden rounded-lg p-0">
         <DialogTitle className="sr-only">命令面板</DialogTitle>
+        <DialogDescription className="sr-only">搜索服务和笔记正文，或快速打开页面与设置。</DialogDescription>
         <Command label="命令面板" shouldFilter={false} className="flex max-h-[min(72vh,36rem)] flex-col">
           <div className="flex items-center gap-2 border-b px-4">
             <Search className="size-4 text-muted-foreground" />
@@ -55,13 +65,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           </div>
           <Command.List className="max-h-[min(60vh,28rem)] overflow-y-auto p-2">
             <Command.Empty className="px-3 py-8 text-center text-sm text-muted-foreground">没有匹配的结果</Command.Empty>
-            <Command.Group heading="快捷操作" className="px-1 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              <CommandItem onSelect={() => go('/services/new')} icon={<Plus className="size-4" />} title="新增服务" hint="创建一张服务卡片" />
-              <CommandItem onSelect={() => go('/posts/new')} icon={<Plus className="size-4" />} title="新增笔记" hint="打开 Markdown 工作区" />
-              <CommandItem onSelect={() => go('/')} icon={<Boxes className="size-4" />} title="服务卡片" hint="返回工作台" />
-              <CommandItem onSelect={() => go('/posts')} icon={<NotebookPen className="size-4" />} title="笔记" hint="全部笔记" />
-              <CommandItem onSelect={() => go('/security')} icon={<KeyRound className="size-4" />} title="安全设置" hint="修改管理密码" />
-            </Command.Group>
+            {actions.length > 0 && <Command.Group heading="快捷操作" className="px-1 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {actions.map(({ path, icon: Icon, title, hint }) => <CommandItem key={path} onSelect={() => go(path)} icon={<Icon className="size-4" />} title={title} hint={hint} />)}
+            </Command.Group>}
             {filteredServices.length > 0 && (
               <Command.Group heading="服务" className="px-1 py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 {filteredServices.map((service) => (

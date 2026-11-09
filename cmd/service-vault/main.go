@@ -62,8 +62,6 @@ func main() {
 		Addr:              cfg.Address,
 		Handler:           app.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       75 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}

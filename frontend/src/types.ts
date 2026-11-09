@@ -63,3 +63,20 @@ export type ServiceInput = {
   notes: string
   favorite: boolean
 }
+
+export type StorageSettings = {
+  enabled: boolean
+  accountId: string
+  endpoint: string
+  bucket: string
+  accessKeyId: string
+  secretAccessKey: string
+  publicUrl: string
+  prefix: string
+  configured: boolean
+  accessKeyConfigured: boolean
+  secretConfigured: boolean
+  maxUploadBytes: number
+}
+
+export type UploadedImage = { url: string; name: string; size: number; mimeType: string }

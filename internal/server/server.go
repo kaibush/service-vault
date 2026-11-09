@@ -130,6 +130,11 @@ func (s *Server) routes() *gin.Engine {
 	private.GET("/posts/:id", s.getPost)
 	private.PUT("/posts/:id", s.updatePost)
 	private.DELETE("/posts/:id", s.deletePost)
+	private.GET("/settings/storage", s.getStorageSettings)
+	private.PUT("/settings/storage", s.updateStorageSettings)
+	private.POST("/settings/storage/test", s.testStorageConnection)
+	private.POST("/uploads/images", s.uploadNoteImage)
+	private.POST("/uploads/attachments", s.uploadNoteImage)
 
 	router.NoRoute(s.serveSPA)
 	return router
@@ -165,7 +170,7 @@ func (s *Server) serveSPA(c *gin.Context) {
 
 func securityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' https://visora.lvyrix.com; connect-src 'self' https://visora.lvyrix.com; font-src 'self'; manifest-src 'self'")
+		c.Header("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' https://visora.lvyrix.com; connect-src 'self' https://visora.lvyrix.com; font-src 'self'; manifest-src 'self'")
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
@@ -314,7 +319,7 @@ func (s *Server) clearSessionCookie(c *gin.Context) {
 }
 
 func readJSON(c *gin.Context, target any) error {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 512*1024)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2*1024*1024)
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {

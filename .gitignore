@@ -8,6 +8,6 @@ internal/webui/dist/*
 # 本地编译产物，不应提交
 /service-vault
 /ca-certificates.crt
-go.sum
+.codex-uploads/
 # 本地工具/编辑器设置
 .claude/

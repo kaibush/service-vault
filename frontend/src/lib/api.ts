@@ -1,4 +1,4 @@
-import type { AuthStatus, Post, PostDetail, PostInput, Screenshot, Service, ServiceDetail, ServiceInput } from '@/types'
+import type { AuthStatus, Post, PostDetail, PostInput, Screenshot, Service, ServiceDetail, ServiceInput, StorageSettings, UploadedImage } from '@/types'
 
 let csrfToken = ''
 
@@ -16,6 +16,11 @@ export function setCSRF(value: string) {
 }
 
 type RequestOptions = Omit<RequestInit, 'body'> & { body?: unknown }
+
+function storagePayload(value: StorageSettings) {
+  const { enabled, accountId, endpoint, bucket, accessKeyId, secretAccessKey, publicUrl, prefix } = value
+  return { enabled, accountId, endpoint, bucket, accessKeyId, secretAccessKey, publicUrl, prefix }
+}
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers = new Headers(options.headers)
@@ -45,6 +50,32 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(response.status, payload?.error ?? `请求失败（${response.status}）`)
   }
   return payload as T
+}
+
+function uploadAttachment(file: File, onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<UploadedImage> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/uploads/attachments')
+    xhr.withCredentials = true
+    if (csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken)
+    const abort = () => xhr.abort()
+    signal?.addEventListener('abort', abort, { once: true })
+    xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress?.(Math.round(event.loaded / event.total * 100)) }
+    xhr.onloadend = () => signal?.removeEventListener('abort', abort)
+    xhr.onerror = () => reject(new Error('上传连接中断，请检查网络后重试'))
+    xhr.onabort = () => reject(new DOMException('上传已取消', 'AbortError'))
+    xhr.onload = () => {
+      let payload: UploadedImage & { error?: string }
+      try { payload = JSON.parse(xhr.responseText) } catch { reject(new Error(`上传失败（${xhr.status}）`)); return }
+      if (xhr.status === 401) window.dispatchEvent(new Event('vault:unauthorized'))
+      if (xhr.status < 200 || xhr.status >= 300) reject(new ApiError(xhr.status, payload.error ?? '附件上传失败'))
+      else resolve(payload)
+    }
+    if (signal?.aborted) { reject(new DOMException('上传已取消', 'AbortError')); return }
+    const body = new FormData()
+    body.append('file', file)
+    xhr.send(body)
+  })
 }
 
 export const api = {
@@ -84,4 +115,13 @@ export const api = {
   createPost: (body: PostInput) => request<PostDetail>('/api/posts', { method: 'POST', body }),
   updatePost: (id: number | string, body: PostInput) => request<PostDetail>(`/api/posts/${id}`, { method: 'PUT', body }),
   deletePost: (id: number | string) => request<void>(`/api/posts/${id}`, { method: 'DELETE' }),
+  storageSettings: () => request<StorageSettings>('/api/settings/storage'),
+  saveStorageSettings: (body: StorageSettings) => request<StorageSettings>('/api/settings/storage', { method: 'PUT', body: storagePayload(body) }),
+  testStorage: (body: StorageSettings) => request<{ message: string }>('/api/settings/storage/test', { method: 'POST', body: storagePayload(body) }),
+  uploadImage: (file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request<UploadedImage>('/api/uploads/images', { method: 'POST', body })
+  },
+  uploadAttachment,
 }

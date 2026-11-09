@@ -1,228 +1,108 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Boxes, KeyRound, LogOut, Menu, NotebookPen, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
+import { BookOpen, Boxes, ChevronRight, CircleHelp, Cloud, Command, Folder, LogOut, NotebookPen, Search, Settings2, ShieldCheck, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, setCSRF } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { readPreference, writePreference } from '@/lib/preferences'
 import { Logo } from '@/components/logo'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { CommandPalette } from '@/components/command-palette'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Separator } from '@/components/ui/separator'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 
-const navItems = [
-  { to: '/', label: '服务', icon: Boxes },
-  { to: '/posts', label: '笔记', icon: NotebookPen },
-  { to: '/security', label: '安全', icon: KeyRound },
-]
-
-const collapsedKey = 'sv-sidebar-collapsed'
-
-function readCollapsed() {
-  try {
-    return localStorage.getItem(collapsedKey) === '1'
-  } catch {
-    return false
-  }
-}
-
-function pageTitle(pathname: string) {
-  if (pathname.startsWith('/posts')) return '笔记'
-  if (pathname.startsWith('/security')) return '安全设置'
-  if (pathname.startsWith('/services/new')) return '新增服务'
-  if (pathname.includes('/edit')) return '编辑服务'
-  if (pathname.startsWith('/services/')) return '服务详情'
-  return '服务'
+function titleFor(path: string) {
+  if (path.startsWith('/posts')) return '笔记空间'
+  if (path.startsWith('/settings') || path.startsWith('/security')) return '工作空间设置'
+  if (path === '/services/new') return '新增服务'
+  if (path.endsWith('/edit')) return '编辑服务'
+  if (path.startsWith('/services/')) return '服务详情'
+  return '服务工作台'
 }
 
 export function AdminLayout({ onLoggedOut }: { onLoggedOut: (csrfToken: string) => void }) {
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [open, setOpen] = useState(() => !readPreference('sv-sidebar-collapsed', false))
+  return <SidebarProvider open={open} onOpenChange={(value) => { setOpen(value); writePreference('sv-sidebar-collapsed', !value) }} className="workspace-frame"><Workspace onLoggedOut={onLoggedOut} /></SidebarProvider>
+}
+
+function Workspace({ onLoggedOut }: { onLoggedOut: (csrfToken: string) => void }) {
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+  const client = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
+  const { setOpenMobile } = useSidebar()
+  const services = useQuery({ queryKey: ['services', 'all'], queryFn: () => api.services() })
+  const notes = useQuery({ queryKey: ['posts', 'all'], queryFn: () => api.posts() })
+  const storage = useQuery({ queryKey: ['storage-settings'], queryFn: api.storageSettings })
   const inPosts = location.pathname.startsWith('/posts')
-  const createTarget = inPosts ? '/posts/new' : '/services/new'
-  const createLabel = inPosts ? '新增笔记' : '新增服务'
+  const title = titleFor(location.pathname)
+  const favorite = new URLSearchParams(location.search).get('favorite') === '1'
 
   useEffect(() => {
-    try {
-      localStorage.setItem(collapsedKey, collapsed ? '1' : '0')
-    } catch {
-      /* ignore */
-    }
-  }, [collapsed])
+    document.title = `${title} · Service Vault`
+    setOpenMobile(false)
+    document.getElementById('workspace-main')?.scrollTo(0, 0)
+  }, [location.pathname, location.search, setOpenMobile, title])
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        setPaletteOpen((value) => !value)
-      }
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPaletteOpen((value) => !value) }
+      if (event.key === '?' && !((event.target as HTMLElement)?.closest('input, textarea, [contenteditable="true"]'))) setHelpOpen(true)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
   }, [])
 
   const logout = async () => {
+    setLoggingOut(true)
     try {
       const result = await api.logout()
       setCSRF(result.csrfToken)
+      client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth-status' })
+      for (const key of Object.keys(sessionStorage)) if (key.startsWith('sv-note-draft:')) sessionStorage.removeItem(key)
       onLoggedOut(result.csrfToken)
       navigate('/')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '退出失败')
-    }
+    } catch (error) { toast.error(error instanceof Error ? error.message : '退出失败') } finally { setLoggingOut(false) }
   }
 
-  return (
-    <div className="flex h-svh flex-col overflow-hidden bg-background">
-      <header className="flex h-[var(--app-header-height)] shrink-0 items-center gap-2 border-b bg-background px-2 sm:px-3">
-        <Button variant="ghost" size="icon" className="size-8 lg:hidden" onClick={() => setMobileOpen(true)}>
-          <Menu className="size-4" />
-          <span className="sr-only">打开导航</span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="hidden size-8 lg:inline-flex"
-          onClick={() => setCollapsed((value) => !value)}
-        >
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-          <span className="sr-only">{collapsed ? '展开菜单' : '折叠菜单'}</span>
-        </Button>
-        <Link to="/" className="flex min-w-0 items-center gap-2">
-          <Logo className="size-7" />
-          <span className="truncate text-base font-semibold tracking-tight">Service Vault</span>
-        </Link>
-        <span className="hidden text-sm text-muted-foreground sm:inline">/</span>
-        <span className="hidden truncate text-sm text-muted-foreground sm:inline">{pageTitle(location.pathname)}</span>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="hidden h-9 items-center gap-2 rounded-lg border bg-muted/40 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted md:inline-flex"
-          >
-            <Search className="size-3.5" />
-            <span>搜索</span>
-            <span className="ml-4 flex items-center gap-1">
-              <Kbd>⌘</Kbd>
-              <Kbd>K</Kbd>
-            </span>
-          </button>
-          <Button variant="ghost" size="icon" className="size-8 md:hidden" onClick={() => setPaletteOpen(true)}>
-            <Search className="size-4" />
-            <span className="sr-only">搜索</span>
-          </Button>
-          <Button asChild size="sm" className="gap-1">
-            <Link to={createTarget}>
-              <Plus className="size-3.5" />
-              <span className="hidden sm:inline">{createLabel}</span>
-            </Link>
-          </Button>
-          <ThemeSwitch />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8" onClick={logout}>
-                <LogOut className="size-4" />
-                <span className="sr-only">安全退出</span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>安全退出</TooltipContent>
-          </Tooltip>
-        </div>
+  const nav = (to: string, label: string, Icon: typeof Boxes, active: boolean, count?: number) => (
+    <SidebarMenuItem key={to}><SidebarMenuButton asChild isActive={active} tooltip={label}><NavLink to={to}><Icon /><span>{label}</span></NavLink></SidebarMenuButton>{count !== undefined && <SidebarMenuBadge>{count}</SidebarMenuBadge>}</SidebarMenuItem>
+  )
+
+  return <>
+    <a href="#workspace-main" className="skip-link">跳至主内容</a>
+    <Sidebar collapsible="icon" className="vault-sidebar">
+      <SidebarHeader className="sidebar-brand"><Link to="/" className="flex items-center gap-3 overflow-hidden"><Logo className="size-9 shrink-0" /><span className="flex flex-col gap-0.5 whitespace-nowrap group-data-[collapsible=icon]:hidden"><span className="text-base font-bold tracking-tight">Service Vault</span><span className="text-[11px] font-medium tracking-[.12em] text-muted-foreground">你的私人工作空间</span></span></Link></SidebarHeader>
+      <SidebarContent className="gap-5 px-2 pt-5">
+        <div className="workspace-selector group-data-[collapsible=icon]:hidden"><span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary"><Boxes className="size-4" /></span><div className="min-w-0 flex-1"><p className="text-sm font-semibold">我的资料库</p><p className="truncate text-xs text-muted-foreground">服务与知识，在一处整理</p></div><ShieldCheck className="size-4 text-success" /></div>
+        <SidebarGroup className="p-0"><SidebarGroupLabel>工作空间</SidebarGroupLabel><SidebarGroupContent><SidebarMenu className="gap-1">
+          {nav('/', '全部服务', Boxes, location.pathname === '/' && !favorite, services.data?.services.length)}
+          {nav('/?favorite=1', '我的收藏', Star, location.pathname === '/' && favorite, services.data?.services.filter((s) => s.favorite).length)}
+          {nav('/posts', '笔记空间', NotebookPen, inPosts, notes.data?.posts.length)}
+        </SidebarMenu></SidebarGroupContent></SidebarGroup>
+        {!!services.data?.categories.length && <SidebarGroup className="p-0 group-data-[collapsible=icon]:hidden"><SidebarGroupLabel>服务分类</SidebarGroupLabel><SidebarGroupContent><SidebarMenu className="gap-1">{services.data.categories.slice(0, 6).map((category) => nav(`/?category=${encodeURIComponent(category)}`, category, Folder, location.pathname === '/' && new URLSearchParams(location.search).get('category') === category))}</SidebarMenu></SidebarGroupContent></SidebarGroup>}
+        <SidebarGroup className="p-0"><SidebarGroupLabel>偏好与设置</SidebarGroupLabel><SidebarGroupContent><SidebarMenu className="gap-1">{nav('/settings', '工作空间设置', Settings2, location.pathname.startsWith('/settings') || location.pathname.startsWith('/security'))}</SidebarMenu></SidebarGroupContent></SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter className="gap-3 p-3">
+        <div className="sidebar-tip group-data-[collapsible=icon]:hidden"><Cloud className="mb-2 size-5 text-primary" /><p className="text-sm font-semibold">{storage.data?.configured ? 'R2 图床已连接' : '让笔记更有画面'}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{storage.data?.configured ? '选择、粘贴或拖入图片，直接插入笔记。' : '连接 Cloudflare R2，随时上传图片到笔记。'}</p><Button size="sm" variant="outline" asChild className="mt-3 w-full"><Link to="/settings?tab=storage">{storage.data?.configured ? '管理图片存储' : '配置图片存储'}<ChevronRight data-icon="inline-end" /></Link></Button></div>
+        <SidebarMenu><SidebarMenuItem><SidebarMenuButton tooltip="使用指南" onClick={() => setHelpOpen(true)}><CircleHelp /><span>使用指南</span><span className="ml-auto text-xs text-muted-foreground">?</span></SidebarMenuButton></SidebarMenuItem></SidebarMenu>
+        <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden"><span className="size-1.5 rounded-full bg-success" />私人空间 · 已安全登录</div>
+      </SidebarFooter><SidebarRail />
+    </Sidebar>
+    <SidebarInset className="workspace-inset">
+      <header className="workspace-header"><SidebarTrigger aria-label="切换导航侧栏" className="size-9" /><Separator orientation="vertical" className="mx-1 h-5" /><div className="flex min-w-0 items-center gap-2 text-sm"><Link to="/" className="hidden text-muted-foreground sm:block">工作空间</Link><ChevronRight className="hidden size-3 text-muted-foreground sm:block" /><span className="truncate font-medium">{title}</span></div>
+        <div className="ml-auto flex items-center gap-2"><Button variant="outline" onClick={() => setPaletteOpen(true)} className="hidden w-56 justify-start md:inline-flex"><Search data-icon="inline-start" /><span className="text-muted-foreground">搜索与快速跳转</span><Kbd className="ml-auto">⌘ K</Kbd></Button><Button variant="ghost" size="icon" aria-label="搜索与快速跳转" onClick={() => setPaletteOpen(true)} className="md:hidden"><Search /></Button><ThemeSwitch /><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="账户菜单" className="rounded-full"><span className="grid size-8 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">SV</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>工作空间管理员<p className="mt-1 text-xs font-normal text-muted-foreground">Service Vault · 私人资料库</p></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem onSelect={() => navigate('/settings')}><Settings2 />工作空间设置</DropdownMenuItem><DropdownMenuItem onSelect={() => setHelpOpen(true)}><BookOpen />使用指南</DropdownMenuItem></DropdownMenuGroup><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem disabled={loggingOut} onSelect={() => void logout()}><LogOut />安全退出</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent></DropdownMenu></div>
       </header>
-
-      <div className="flex min-h-0 flex-1">
-        {mobileOpen && (
-          <button
-            className="fixed inset-0 z-40 bg-black/30 lg:hidden"
-            aria-label="关闭菜单"
-            onClick={() => setMobileOpen(false)}
-          />
-        )}
-
-        <aside
-          className={cn(
-            'fixed inset-y-[var(--app-header-height)] left-0 z-50 flex flex-col border-r bg-sidebar text-sidebar-foreground transition-[width,transform] duration-200 lg:static lg:inset-auto lg:translate-x-0',
-            mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
-            collapsed ? 'w-60 lg:w-14' : 'w-60',
-          )}
-        >
-          <div className="flex items-center justify-between px-3 py-2 lg:hidden">
-            <span className="text-xs font-medium text-muted-foreground">导航</span>
-            <Button variant="ghost" size="icon" className="size-8" onClick={() => setMobileOpen(false)}>
-              <X className="size-4" />
-            </Button>
-          </div>
-          <nav className={cn('flex-1 space-y-0.5 px-2 py-2', collapsed && 'lg:px-1.5')}>
-            <p className={cn('px-2 pb-1.5 text-xs font-medium tracking-wider text-muted-foreground/70 uppercase', collapsed && 'lg:hidden')}>
-              工作区
-            </p>
-            {navItems.map(({ to, label, icon: Icon }) => (
-              <NavItem
-                key={to}
-                to={to}
-                label={label}
-                icon={Icon}
-                collapsed={collapsed}
-                onNavigate={() => setMobileOpen(false)}
-              />
-            ))}
-          </nav>
-        </aside>
-
-        <main className={cn('min-w-0 flex-1', inPosts ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-auto')}>
-          <div className={cn(inPosts ? 'flex min-h-0 flex-1 flex-col' : 'px-3 py-3 sm:px-4 sm:py-4')}>
-            <Outlet />
-          </div>
-        </main>
-      </div>
-
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
-    </div>
-  )
-}
-
-function NavItem({
-  to,
-  label,
-  icon: Icon,
-  collapsed,
-  onNavigate,
-}: {
-  to: string
-  label: string
-  icon: typeof Boxes
-  collapsed: boolean
-  onNavigate: () => void
-}) {
-  const link = (
-    <NavLink
-      to={to}
-      end={to === '/'}
-      onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
-          'flex h-9 items-center gap-2 rounded-lg px-2 text-sm transition-colors',
-          collapsed && 'lg:justify-center lg:px-0',
-          isActive
-            ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-        )
-      }
-    >
-      <Icon className="size-4 shrink-0" />
-      <span className={cn(collapsed && 'lg:hidden')}>{label}</span>
-    </NavLink>
-  )
-
-  if (!collapsed) return link
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
-    </Tooltip>
-  )
+      <main id="workspace-main" tabIndex={-1} className={cn('workspace-main', inPosts && 'notes-main')}><Outlet /></main>
+    </SidebarInset>
+    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+    <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle className="flex items-center gap-2"><Command className="size-5 text-primary" />把工作空间用得更顺手</DialogTitle><DialogDescription>常用操作和快捷键，随时按 ? 打开。</DialogDescription></DialogHeader><div className="flex flex-col gap-4 py-2">{[{ icon: Boxes, title: '整理服务与凭据', text: '用分类、标签和收藏整理服务。点击卡片或表格名称，在抽屉中快速查看。' }, { icon: NotebookPen, title: '记录知识与想法', text: '支持 Markdown、代码高亮、表格、任务列表、公式和流程图。自动保存，也能导入导出 .md 文件。' }, { icon: Cloud, title: '插入图片', text: '在设置中连接 R2 图床，然后选择、粘贴或拖入图片。图片会自动转成 Markdown 链接。' }].map(({ icon: Icon, title, text }) => <div key={title} className="flex gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span><div><p className="text-sm font-semibold">{title}</p><p className="mt-1 text-sm leading-6 text-muted-foreground">{text}</p></div></div>)}</div><Separator /><div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground"><span>全局搜索 <Kbd>⌘ / Ctrl K</Kbd></span><span>保存笔记 <Kbd>⌘ / Ctrl S</Kbd></span><span>切换侧栏 <Kbd>⌘ / Ctrl \</Kbd></span><span>使用指南 <Kbd>?</Kbd></span></div></DialogContent></Dialog>
+  </>
 }

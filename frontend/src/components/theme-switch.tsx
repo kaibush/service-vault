@@ -2,7 +2,7 @@ import { Check, Moon, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTheme, type Theme } from '@/context/theme-provider'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 const options: { value: Theme; label: string }[] = [
   { value: 'light', label: '浅色' },
@@ -22,12 +22,12 @@ export function ThemeSwitch({ className }: { className?: string }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {options.map((option) => (
+        <DropdownMenuGroup>{options.map((option) => (
           <DropdownMenuItem key={option.value} onClick={() => setTheme(option.value)}>
             {option.label}
             <Check className={cn('ml-auto size-3.5', theme !== option.value && 'hidden')} />
           </DropdownMenuItem>
-        ))}
+        ))}</DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

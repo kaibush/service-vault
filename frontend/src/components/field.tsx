@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { Label } from '@/components/ui/label'
+import { Field as UIField, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 
 export function Field({
   label,
@@ -8,19 +8,21 @@ export function Field({
   hint,
   className,
   children,
+  htmlFor,
 }: {
   label: string
   error?: string
   hint?: string
   className?: string
   children: ReactNode
+  htmlFor?: string
 }) {
   return (
-    <div className={cn('form-field', className)}>
-      <Label>{label}</Label>
+    <UIField data-invalid={!!error} className={cn('form-field', className)}>
+      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      {error ? <p className="field-error">{error}</p> : null}
-    </div>
+      {hint ? <FieldDescription>{hint}</FieldDescription> : null}
+      {error ? <FieldError>{error}</FieldError> : null}
+    </UIField>
   )
 }

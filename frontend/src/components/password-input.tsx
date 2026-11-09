@@ -16,7 +16,6 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, React.ComponentP
           size="icon"
           className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 text-muted-foreground"
           onClick={() => setVisible((value) => !value)}
-          tabIndex={-1}
         >
           {visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
           <span className="sr-only">{visible ? '隐藏密码' : '显示密码'}</span>

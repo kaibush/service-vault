@@ -1,14 +1,14 @@
 import { ChangeEvent, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Edit3, ExternalLink, Eye, EyeOff, FileImage, ImagePlus, LoaderCircle, LockKeyhole, Star, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeft, Edit3, ExternalLink, Eye, EyeOff, FileImage, ImagePlus, LoaderCircle, LockKeyhole, Paperclip, Star, Trash2, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { formatBytes, formatDate, formatRelativeTime, hostnameFromUrl, splitTags } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CopyButton } from '@/components/copy-button'
 import { Markdown } from '@/components/markdown'
@@ -17,11 +17,16 @@ import { TitledCard } from '@/components/titled-card'
 
 export function ServiceDetailPage() {
   const { id = '' } = useParams()
+  return <ServiceDetail key={id} id={id} />
+}
+
+function ServiceDetail({ id }: { id: string }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const [credentials, setCredentials] = useState<{ username: string; password: string } | null>(null)
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [preview, setPreview] = useState<number | null>(null)
   const [pendingShot, setPendingShot] = useState<number | null>(null)
@@ -40,7 +45,7 @@ export function ServiceDetailPage() {
   const removeScreenshot = useMutation({
     mutationFn: (screenshotID: number) => api.deleteScreenshot(screenshotID),
     onSuccess: () => {
-      toast.success('截图已删除')
+      toast.success('附件关联已移除')
       setPendingShot(null)
       client.invalidateQueries({ queryKey: ['service', id] })
       client.invalidateQueries({ queryKey: ['services'] })
@@ -55,21 +60,26 @@ export function ServiceDetailPage() {
     setUploading(true)
     let completed = 0
     try {
+      const cfg = await api.storageSettings()
+      if (!cfg.configured) { toast.error('请先在「设置 → 图片与附件」连接 R2 存储'); return }
       for (const file of files) {
         await api.uploadScreenshot(id, file)
         completed++
       }
-      toast.success(`已上传 ${completed} 张截图`)
+      toast.success(`已上传 ${completed} 个附件`)
       await client.invalidateQueries({ queryKey: ['service', id] })
       await client.invalidateQueries({ queryKey: ['services'] })
     } catch (error) {
-      toast.error(`${completed ? `已上传 ${completed} 张；` : ''}${error instanceof Error ? error.message : '上传失败'}`)
+      toast.error(`${completed ? `已上传 ${completed} 个附件；` : ''}${error instanceof Error ? error.message : '上传失败'}`)
     } finally {
       setUploading(false)
+      await client.invalidateQueries({ queryKey: ['service', id] })
+      await client.invalidateQueries({ queryKey: ['services'] })
     }
   }
 
   const removeService = async () => {
+    setDeleting(true)
     try {
       await api.deleteService(id)
       client.invalidateQueries({ queryKey: ['services'] })
@@ -77,6 +87,8 @@ export function ServiceDetailPage() {
       navigate('/')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '删除失败')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -130,9 +142,9 @@ export function ServiceDetailPage() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="space-y-4">
-          <TitledCard title="概览" description="卡片上展示的入口和分类信息。">
-            <div className="space-y-4">
+        <div className="flex flex-col gap-4">
+          <TitledCard title="概览" description="访问入口、分类与资料标签。">
+            <div className="flex flex-col gap-4">
               <InfoRow label="网址">
                 {service.url ? (
                   <span className="flex min-w-0 items-center gap-1">
@@ -150,39 +162,39 @@ export function ServiceDetailPage() {
             </div>
           </TitledCard>
 
-          <TitledCard title="详细备注" description="按 Markdown 安全渲染，原始 HTML 不执行。">
+          <TitledCard title="详细备注" description="使用方法、部署步骤与重要记录。">
             <Markdown value={notes} empty="暂无详细备注。" />
           </TitledCard>
 
           <TitledCard
-            title="截图"
-            description="最多 10 张，文件会加密存储。"
+            title="截图与附件"
+            description="R2 存储，支持任意格式，应用层不限制大小。"
             icon={<FileImage />}
             action={
-              <Button asChild size="sm" variant="outline" className="gap-1.5" disabled={uploading || screenshots.length >= 10}>
+              <Button asChild size="sm" variant="outline" className="gap-1.5" disabled={uploading}>
                 <label className="cursor-pointer">
                   {uploading ? <LoaderCircle className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
                   上传
-                  <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple className="hidden" onChange={upload} />
+                  <input type="file" multiple className="hidden" onChange={upload} disabled={uploading} />
                 </label>
               </Button>
             }
           >
             {screenshots.length === 0 ? (
-              <p className="text-sm text-muted-foreground">还没有截图。</p>
+              <p className="text-sm text-muted-foreground">还没有附件。上传截图、配置文件或其他服务资料。</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {screenshots.map((screenshot) => (
                   <div key={screenshot.id} className="overflow-hidden rounded-xl border">
-                    <button type="button" className="block w-full" onClick={() => setPreview(screenshot.id)}>
+                    {screenshot.mimeType.startsWith('image/') ? <button type="button" className="block w-full" onClick={() => setPreview(screenshot.id)}>
                       <img src={api.screenshotURL(screenshot.id)} alt={screenshot.originalName} className="h-36 w-full object-cover" />
-                    </button>
+                    </button> : <a href={api.screenshotURL(screenshot.id)} target="_blank" rel="noreferrer" className="flex h-36 flex-col items-center justify-center gap-2 bg-muted text-sm text-muted-foreground"><Paperclip className="size-7" /><span>下载附件</span></a>}
                     <div className="flex items-center justify-between gap-2 bg-background p-2.5">
                       <div className="min-w-0">
                         <p className="truncate text-xs font-medium" title={screenshot.originalName}>{screenshot.originalName}</p>
                         <p className="text-xs text-muted-foreground">{formatBytes(screenshot.size)}</p>
                       </div>
-                      <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground hover:text-destructive" title="删除截图" onClick={() => setPendingShot(screenshot.id)}>
+                      <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground hover:text-destructive" title="移除附件关联" onClick={() => setPendingShot(screenshot.id)}>
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
@@ -193,9 +205,9 @@ export function ServiceDetailPage() {
           </TitledCard>
         </div>
 
-        <div className="space-y-6 xl:sticky xl:top-3 xl:self-start">
-          <TitledCard title="登录凭据" description="凭据仅在点击查看后单独解密返回。" icon={<LockKeyhole />} iconTone="muted">
-            <div className="space-y-4">
+        <div className="flex flex-col gap-6 xl:sticky xl:top-3 xl:self-start">
+          <TitledCard title="登录凭据" description="点击查看与复制，密码安全保存。" icon={<LockKeyhole />} iconTone="muted">
+            <div className="flex flex-col gap-4">
               <Credential icon={UserRound} label="账号" value={credentials?.username ?? '••••••••'} copyValue={credentials?.username} />
               <Credential
                 icon={LockKeyhole}
@@ -216,7 +228,7 @@ export function ServiceDetailPage() {
               )}
             </div>
           </TitledCard>
-          <TitledCard title="危险操作" description="删除卡片也会删除关联的加密截图。" icon={<Trash2 />} iconTone="destructive">
+          <TitledCard title="管理服务" description="删除服务资料与附件关联，R2 中的文件继续保留。" icon={<Trash2 />} iconTone="destructive">
             <Button variant="destructive" className="w-full gap-2" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="size-4" />删除服务
             </Button>
@@ -228,16 +240,17 @@ export function ServiceDetailPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="删除这项服务？"
-        description="将永久删除服务卡片及其全部截图，此操作无法撤销。"
+        description="将永久删除服务资料与附件关联。R2 文件仍保留在存储桶中。"
         confirmText="永久删除"
         destructive
+        loading={deleting}
         onConfirm={removeService}
       />
       <ConfirmDialog
         open={pendingShot != null}
         onOpenChange={(open) => { if (!open) setPendingShot(null) }}
-        title="删除这张截图？"
-        description="截图文件会从加密存储中移除。"
+        title="移除这个附件？"
+        description="附件将从服务中移除。R2 文件仍保留在存储桶中。"
         confirmText="删除"
         destructive
         loading={removeScreenshot.isPending}
@@ -245,7 +258,7 @@ export function ServiceDetailPage() {
       />
       <Dialog open={preview != null} onOpenChange={(open) => { if (!open) setPreview(null) }}>
         <DialogContent className="w-[min(96vw,72rem)] max-w-none overflow-hidden p-0" showCloseButton>
-          <DialogTitle className="sr-only">{previewShot?.originalName ?? '截图预览'}</DialogTitle>
+          <DialogTitle className="sr-only">{previewShot?.originalName ?? '截图预览'}</DialogTitle><DialogDescription className="sr-only">查看上传的服务截图。</DialogDescription>
           {previewShot && <img src={api.screenshotURL(previewShot.id)} alt={previewShot.originalName} className="max-h-[80vh] w-full object-contain bg-zinc-950" />}
         </DialogContent>
       </Dialog>

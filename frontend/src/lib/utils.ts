@@ -63,7 +63,16 @@ export function initialsFromTitle(title: string) {
 }
 
 export async function copyText(value: string) {
-  await navigator.clipboard.writeText(value)
+  if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(value); return }
+  const input = document.createElement('textarea')
+  input.value = value
+  input.style.position = 'fixed'
+  input.style.opacity = '0'
+  document.body.appendChild(input)
+  input.select()
+  const copied = document.execCommand('copy')
+  input.remove()
+  if (!copied) throw new Error('复制失败')
 }
 
 export function isModifiedClick(event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; button: number }) {

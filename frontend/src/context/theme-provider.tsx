@@ -12,8 +12,7 @@ const STORAGE_KEY = 'vault-theme'
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 function readStoredTheme(): Theme {
-  const stored = localStorage.getItem(STORAGE_KEY)
-  if (stored === 'light' || stored === 'dark' || stored === 'system') return stored
+  try { const stored = localStorage.getItem(STORAGE_KEY); if (stored === 'light' || stored === 'dark' || stored === 'system') return stored } catch { /* Use the system theme when storage is unavailable. */ }
   return 'system'
 }
 
@@ -38,7 +37,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (meta) meta.content = next === 'dark' ? '#1c1e22' : '#ffffff'
     }
     apply()
-    localStorage.setItem(STORAGE_KEY, theme)
+    try { localStorage.setItem(STORAGE_KEY, theme) } catch { /* Theme switching still works without persistence. */ }
     if (theme !== 'system') return
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     media.addEventListener('change', apply)

@@ -15,7 +15,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8088',
+      '/api': process.env.VAULT_API_PROXY || 'http://127.0.0.1:8088',
     },
   },
 })

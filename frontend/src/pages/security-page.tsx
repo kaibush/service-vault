@@ -6,10 +6,10 @@ import { LoaderCircle, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, setCSRF } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
 import { TitledCard } from '@/components/titled-card'
 import { PageHeader } from '@/components/page-header'
+import { Field, FieldGroup, FieldLabel, FieldError } from '@/components/ui/field'
 
 const textField = (empty: string, min = 1, max = 72, tooShort?: string, tooLong = '密码过长') =>
   z.preprocess(
@@ -25,7 +25,7 @@ const schema = z.object({
 
 type Values = { currentPassword: string; newPassword: string; confirmPassword: string }
 
-export function SecurityPage() {
+export function SecurityPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [saving, setSaving] = useState(false)
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' }, shouldUnregister: false })
   const submit = async (values: Values) => {
@@ -44,12 +44,12 @@ export function SecurityPage() {
 
   return (
     <div className="page-shell max-w-3xl">
-      <PageHeader
+      {!embedded && <PageHeader
         title="安全设置"
         description="修改后，其他浏览器中的旧会话会立即失效。"
-      />
+      />}
       <TitledCard title="修改管理密码" description="使用至少 12 位密码。当前会话会保留。" icon={<LockKeyhole />} iconTone="muted">
-        <form noValidate onSubmit={form.handleSubmit(submit)} className="max-w-md space-y-4">
+        <form noValidate onSubmit={form.handleSubmit(submit)} className="max-w-md"><FieldGroup>
           <PasswordField id="current" label="当前密码" registration={form.register('currentPassword')} error={form.formState.errors.currentPassword?.message} autoComplete="current-password" />
           <PasswordField id="new" label="新密码" registration={form.register('newPassword')} error={form.formState.errors.newPassword?.message} autoComplete="new-password" />
           <PasswordField id="confirm" label="确认新密码" registration={form.register('confirmPassword')} error={form.formState.errors.confirmPassword?.message} autoComplete="new-password" />
@@ -57,7 +57,7 @@ export function SecurityPage() {
             {saving ? <LoaderCircle className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
             保存新密码
           </Button>
-        </form>
+        </FieldGroup></form>
       </TitledCard>
     </div>
   )
@@ -65,10 +65,6 @@ export function SecurityPage() {
 
 function PasswordField({ id, label, registration, error, autoComplete }: { id: string; label: string; registration: UseFormRegisterReturn; error?: string; autoComplete: string }) {
   return (
-    <div className="form-field">
-      <Label htmlFor={id}>{label}</Label>
-      <PasswordInput id={id} autoComplete={autoComplete} {...registration} />
-      {error && <p className="field-error">{error}</p>}
-    </div>
+    <Field data-invalid={!!error}><FieldLabel htmlFor={id}>{label}</FieldLabel><PasswordInput id={id} autoComplete={autoComplete} aria-invalid={!!error} {...registration} />{error && <FieldError>{error}</FieldError>}</Field>
   )
 }
