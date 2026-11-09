@@ -1,4 +1,8 @@
 .env
+.env.*
+runner.env
+runner
+backups
 .git
 .gitignore
 data

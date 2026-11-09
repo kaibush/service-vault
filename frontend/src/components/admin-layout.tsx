@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, Boxes, ChevronRight, CircleHelp, Cloud, Command, Folder, LogOut, NotebookPen, Search, Settings2, ShieldCheck, Star } from 'lucide-react'
+import { Bot, KeyRound, Plug, BookOpen, Boxes, ChevronRight, CircleHelp, Cloud, Command, Folder, LogOut, NotebookPen, Search, Settings2, ShieldCheck, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, setCSRF } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 
 function titleFor(path: string) {
+  if (path.startsWith('/workbench')) return 'Codex 工作台'
+  if (path.startsWith('/accounts')) return '账号与密码'
+  if (path.startsWith('/projects')) return '项目管理'
+  if (path.startsWith('/providers')) return '模型供应商'
   if (path.startsWith('/posts')) return '笔记空间'
   if (path.startsWith('/settings') || path.startsWith('/security')) return '工作空间设置'
   if (path === '/services/new') return '新增服务'
@@ -42,6 +46,7 @@ function Workspace({ onLoggedOut }: { onLoggedOut: (csrfToken: string) => void }
   const notes = useQuery({ queryKey: ['posts', 'all'], queryFn: () => api.posts() })
   const storage = useQuery({ queryKey: ['storage-settings'], queryFn: api.storageSettings })
   const inPosts = location.pathname.startsWith('/posts')
+  const inWorkbench = location.pathname.startsWith('/workbench')
   const title = titleFor(location.pathname)
   const favorite = new URLSearchParams(location.search).get('favorite') === '1'
 
@@ -86,6 +91,10 @@ function Workspace({ onLoggedOut }: { onLoggedOut: (csrfToken: string) => void }
           {nav('/', '全部服务', Boxes, location.pathname === '/' && !favorite, services.data?.services.length)}
           {nav('/?favorite=1', '我的收藏', Star, location.pathname === '/' && favorite, services.data?.services.filter((s) => s.favorite).length)}
           {nav('/posts', '笔记空间', NotebookPen, inPosts, notes.data?.posts.length)}
+          {nav('/accounts', '账号与密码', KeyRound, location.pathname.startsWith('/accounts'))}
+          {nav('/projects', '项目管理', Folder, location.pathname.startsWith('/projects'))}
+          {nav('/workbench', 'Codex 工作台', Bot, inWorkbench)}
+          {nav('/providers', '模型供应商', Plug, location.pathname.startsWith('/providers'))}
         </SidebarMenu></SidebarGroupContent></SidebarGroup>
         {!!services.data?.categories.length && <SidebarGroup className="p-0 group-data-[collapsible=icon]:hidden"><SidebarGroupLabel>服务分类</SidebarGroupLabel><SidebarGroupContent><SidebarMenu className="gap-1">{services.data.categories.slice(0, 6).map((category) => nav(`/?category=${encodeURIComponent(category)}`, category, Folder, location.pathname === '/' && new URLSearchParams(location.search).get('category') === category))}</SidebarMenu></SidebarGroupContent></SidebarGroup>}
         <SidebarGroup className="p-0"><SidebarGroupLabel>偏好与设置</SidebarGroupLabel><SidebarGroupContent><SidebarMenu className="gap-1">{nav('/settings', '工作空间设置', Settings2, location.pathname.startsWith('/settings') || location.pathname.startsWith('/security'))}</SidebarMenu></SidebarGroupContent></SidebarGroup>
@@ -100,7 +109,7 @@ function Workspace({ onLoggedOut }: { onLoggedOut: (csrfToken: string) => void }
       <header className="workspace-header"><SidebarTrigger aria-label="切换导航侧栏" className="size-9" /><Separator orientation="vertical" className="mx-1 h-5" /><div className="flex min-w-0 items-center gap-2 text-sm"><Link to="/" className="hidden text-muted-foreground sm:block">工作空间</Link><ChevronRight className="hidden size-3 text-muted-foreground sm:block" /><span className="truncate font-medium">{title}</span></div>
         <div className="ml-auto flex items-center gap-2"><Button variant="outline" onClick={() => setPaletteOpen(true)} className="hidden w-56 justify-start md:inline-flex"><Search data-icon="inline-start" /><span className="text-muted-foreground">搜索与快速跳转</span><Kbd className="ml-auto">⌘ K</Kbd></Button><Button variant="ghost" size="icon" aria-label="搜索与快速跳转" onClick={() => setPaletteOpen(true)} className="md:hidden"><Search /></Button><ThemeSwitch /><DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="账户菜单" className="rounded-full"><span className="grid size-8 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">SV</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-56"><DropdownMenuLabel>工作空间管理员<p className="mt-1 text-xs font-normal text-muted-foreground">Service Vault · 私人资料库</p></DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem onSelect={() => navigate('/settings')}><Settings2 />工作空间设置</DropdownMenuItem><DropdownMenuItem onSelect={() => setHelpOpen(true)}><BookOpen />使用指南</DropdownMenuItem></DropdownMenuGroup><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem disabled={loggingOut} onSelect={() => void logout()}><LogOut />安全退出</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent></DropdownMenu></div>
       </header>
-      <main id="workspace-main" tabIndex={-1} className={cn('workspace-main', inPosts && 'notes-main')}><Outlet /></main>
+      <main id="workspace-main" tabIndex={-1} className={cn('workspace-main', (inPosts || inWorkbench) && 'notes-main')}><Outlet /></main>
     </SidebarInset>
     <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     <Dialog open={helpOpen} onOpenChange={setHelpOpen}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle className="flex items-center gap-2"><Command className="size-5 text-primary" />把工作空间用得更顺手</DialogTitle><DialogDescription>常用操作和快捷键，随时按 ? 打开。</DialogDescription></DialogHeader><div className="flex flex-col gap-4 py-2">{[{ icon: Boxes, title: '整理服务与凭据', text: '用分类、标签和收藏整理服务。点击卡片或表格名称，在抽屉中快速查看。' }, { icon: NotebookPen, title: '记录知识与想法', text: '支持 Markdown、代码高亮、表格、任务列表、公式和流程图。自动保存，也能导入导出 .md 文件。' }, { icon: Cloud, title: '插入图片', text: '在设置中连接 R2 图床，然后选择、粘贴或拖入图片。图片会自动转成 Markdown 链接。' }].map(({ icon: Icon, title, text }) => <div key={title} className="flex gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></span><div><p className="text-sm font-semibold">{title}</p><p className="mt-1 text-sm leading-6 text-muted-foreground">{text}</p></div></div>)}</div><Separator /><div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground"><span>全局搜索 <Kbd>⌘ / Ctrl K</Kbd></span><span>保存笔记 <Kbd>⌘ / Ctrl S</Kbd></span><span>切换侧栏 <Kbd>⌘ / Ctrl \</Kbd></span><span>使用指南 <Kbd>?</Kbd></span></div></DialogContent></Dialog>

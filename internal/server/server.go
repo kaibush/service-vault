@@ -46,11 +46,19 @@ type Server struct {
 	assetHandler http.Handler
 	attemptMu    sync.Mutex
 	attempts     map[string]loginAttempt
+	workMu       sync.Mutex
+	workWG       sync.WaitGroup
+	workRuns     map[string]context.CancelFunc
+	workProjects map[string]string
 }
 
 func New(cfg config.Config) (*Server, error) {
 	database, err := store.Open(filepath.Join(cfg.DataDir, "vault.db"))
 	if err != nil {
+		return nil, err
+	}
+	if err = database.InitWorkspace(); err != nil {
+		database.Close()
 		return nil, err
 	}
 	cipher, err := vaultcrypto.NewCipher(cfg.MasterKey)
@@ -83,12 +91,24 @@ func New(cfg config.Config) (*Server, error) {
 		indexHTML:    indexHTML,
 		assetHandler: http.FileServer(http.FS(spaFiles)),
 		attempts:     make(map[string]loginAttempt),
+		workRuns:     make(map[string]context.CancelFunc),
+		workProjects: make(map[string]string),
+	}
+	if err = server.recoverWorkspace(); err != nil {
+		database.Close()
+		return nil, err
 	}
 	server.router = server.routes()
 	return server, nil
 }
 
 func (s *Server) Close() error {
+	s.workMu.Lock()
+	for _, cancel := range s.workRuns {
+		cancel()
+	}
+	s.workMu.Unlock()
+	s.workWG.Wait()
 	return s.store.Close()
 }
 
@@ -135,6 +155,29 @@ func (s *Server) routes() *gin.Engine {
 	private.POST("/settings/storage/test", s.testStorageConnection)
 	private.POST("/uploads/images", s.uploadNoteImage)
 	private.POST("/uploads/attachments", s.uploadNoteImage)
+	private.GET("/projects", s.listProjects)
+	private.POST("/projects", s.saveProject)
+	private.PUT("/projects/:id", s.saveProject)
+	private.DELETE("/projects/:id", s.deleteProject)
+	private.GET("/accounts", s.listAccounts)
+	private.POST("/accounts", s.saveAccount)
+	private.PUT("/accounts/:id", s.saveAccount)
+	private.DELETE("/accounts/:id", s.deleteAccount)
+	private.POST("/accounts/:id/reveal", s.revealAccount)
+	private.POST("/accounts/import", s.importAccounts)
+	private.GET("/providers", s.listProviders)
+	private.POST("/providers", s.saveProvider)
+	private.PUT("/providers/:id", s.saveProvider)
+	private.DELETE("/providers/:id", s.deleteProvider)
+	private.POST("/providers/:id/test", s.testProvider)
+	private.GET("/workbench/runner", s.runnerInfo)
+	private.GET("/workbench/directories", s.runnerInfo)
+	private.GET("/workbench/sessions", s.listWorkSessions)
+	private.POST("/workbench/sessions", s.createWorkSession)
+	private.GET("/workbench/sessions/:id", s.getWorkSession)
+	private.DELETE("/workbench/sessions/:id", s.deleteWorkSession)
+	private.POST("/workbench/sessions/:id/messages", s.sendWorkMessage)
+	private.POST("/workbench/sessions/:id/cancel", s.cancelWorkSession)
 
 	router.NoRoute(s.serveSPA)
 	return router

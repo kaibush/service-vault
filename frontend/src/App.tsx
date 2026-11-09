@@ -12,6 +12,10 @@ import { ServiceFormPage } from '@/pages/service-form-page'
 import { ServiceDetailPage } from '@/pages/service-detail-page'
 import { NotesWorkspace } from '@/pages/notes-workspace'
 import { SettingsPage } from '@/pages/settings-page'
+import { AccountsPage } from '@/pages/accounts-page'
+import { ProjectsPage } from '@/pages/projects-page'
+import { ProvidersPage } from '@/pages/providers-page'
+import { WorkbenchPage } from '@/pages/workbench-page'
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } },
@@ -85,6 +89,10 @@ export default function App() {
           <Route path="services/:id/edit" element={<ServiceFormPage />} />
           <Route path="posts/*" element={<NotesWorkspace />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="accounts" element={<AccountsPage />} />
+          <Route path="projects" element={<ProjectsPage />} />
+          <Route path="providers" element={<ProvidersPage />} />
+          <Route path="workbench" element={<WorkbenchPage />} />
           <Route path="security" element={<Navigate to="/settings?tab=security" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

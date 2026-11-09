@@ -15,12 +15,20 @@ import (
 	"golang.org/x/term"
 
 	"service-vault/internal/config"
+	"service-vault/internal/runner"
 	vaultserver "service-vault/internal/server"
 	"service-vault/internal/store"
 	"service-vault/internal/vaultcrypto"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "runner" {
+		if err := runner.Run(); err != nil {
+			slog.Error("Codex 执行器停止", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		if err := healthcheck(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

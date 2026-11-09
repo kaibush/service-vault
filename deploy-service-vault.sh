@@ -83,8 +83,15 @@ install -d -m 0700 "$data_dir"
 install -m 0644 "$source_dir/docker-compose.yml" "$compose_file"
 install -m 0644 "$source_dir/Dockerfile" "$install_dir/Dockerfile"
 install -m 0644 "$source_dir/.dockerignore" "$install_dir/.dockerignore"
-install -m 0755 "$source_dir/service-vault" "$install_dir/service-vault"
+install -m 0755 "$source_dir/service-vault" "$install_dir/.service-vault.next"
+mv -f "$install_dir/.service-vault.next" "$install_dir/service-vault"
 install -m 0644 "$ca_bundle" "$install_dir/ca-certificates.crt"
+install -d -m 0750 -o root -g 65532 "$install_dir/runner"
+if command -v codex >/dev/null 2>&1 || [[ -n "${VAULT_CODEX_BINARY:-}" ]]; then
+  bash "$source_dir/install-codex-runner.sh"
+else
+  echo "未检测到 Codex；账号资料库仍可使用。安装后执行 install-codex-runner.sh 启用项目任务。"
+fi
 
 # 4) 密钥文件：首次运行生成，之后保留。
 if [[ ! -e "$env_file" ]]; then

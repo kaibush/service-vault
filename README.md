@@ -32,6 +32,35 @@ Go 和 Node 只在宿主机本地构建时使用，不会进入最终镜像，�
 - 登录失败限速、CSRF、安全 Cookie、CSP、禁止 iframe 和敏感响应不缓存；
 - `/api/healthz` 健康检查。
 
+## 项目、账号与 Codex 工作台
+
+「项目管理」可分别设置项目名称、备注和本机目录。「账号与密码」支持同一项目下的多条独立账号，每条账号有名称、用户名、密码、网址、备注和创建时间；密码按需查看或复制，编辑时留空保留原密码，也可明确清空。
+
+账号支持 CSV 和 JSON 批量导入。页面提供 CSV 模板和导入预览；CSV 支持中文表头 `项目,名称,账号,密码,备注,网址,创建时间`，JSON 使用 `project,label,username,password,notes,url,createdAt`。创建时间支持 Unix 秒、ISO 8601、`YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm:ss`（UTC）。可统一指定项目，或按文件中的项目名称自动创建。默认跳过项目、名称和用户名均相同的记录。任何一行校验失败时整批不写入，每次最多 5000 条且请求最多 2 MiB。
+
+「Codex 工作台」通过本机 `codex exec --json` 执行真实项目任务，支持选择项目目录、模型供应商、模型和只读/允许修改项目权限。会话会保存用户消息、Codex 回复、命令执行与文件变更摘要；关闭页面后任务继续运行，再次打开可查看进度和结果。可停止任务、继续已有 Codex 会话；同一项目同时只执行一个任务，执行器最多同时运行两个任务。单个任务最多 45 分钟，长输出以截断标记保留摘要。
+
+供应商配置支持本机 Codex 已有登录，以及多个兼容 **Responses API** 的自定义供应商。API Key 加密保存且不回显，编辑时留空保留；“测试连接”读取模型列表，实际任务通过供应商的 Responses API 执行。账号密码不会自动加入任务提示词。
+
+### 安装本机执行器
+
+在宿主机安装并登录 Codex，确认当前用户的 `codex exec` 可以正常工作。默认执行器使用 root 的本机 Codex 配置；也可以在 `/opt/service-vault/runner.env` 中指定独立的 `CODEX_HOME`。更新部署脚本检测到 Codex 后会安装执行器，已有安装也可以单独执行：
+
+```bash
+bash /root/project/service-vault/install-codex-runner.sh
+systemctl status service-vault-runner
+```
+
+执行器以独立 systemd 服务运行，通过 `/opt/service-vault/runner/codex.sock` 与 Vault 容器通信，不监听公网端口。容器仍使用原有的非 root、只读运行环境；Codex 子进程及其资源占用属于宿主机执行器。
+
+`/opt/service-vault/runner.env` 中可配置 `VAULT_CODEX_BINARY`（Codex 可执行文件）、`VAULT_PROJECT_ROOTS`（允许的项目根目录，多个路径以冒号分隔，默认 `/root/project`）、`VAULT_RUNNER_SOCKET` 和 `PATH`。修改后执行 `systemctl restart service-vault-runner`。目录选择与执行都会解析真实路径并校验允许范围，符号链接无法绕过根目录校验；任务使用 Codex 的 `read-only` 或 `workspace-write` 沙箱，不自动绕过沙箱限制。执行器重启会停止其任务，Vault 重启后会把未结束任务标记为中断。
+
+项目、账号、供应商和对话记录都按记录加密保存到 SQLite。备份原来的 `.env` 与 `data` 即可保存这些内容；本机项目文件和 Codex 自身登录配置需要单独备份。
+
+已选择并通过根目录校验的普通目录也可执行任务，无需先创建 Git 仓库。长会话保留最近 200 条执行事件，过长的历史文字会显示截断标记，避免日志持续增长拖慢页面；完整 Codex 会话仍由本机 CLI 保存并用于续接。
+
+接口和行为依据：[Codex 非交互模式](https://developers.openai.com/codex/noninteractive) 与 [Codex 供应商配置](https://learn.chatgpt.com/docs/config-file/config-reference)。
+
 ## 图片与附件存储（Cloudflare R2）
 
 沿用 new-api 群聊大厅的图床方式：服务端签名上传 R2，返回公开 URL。上传先流式写入临时文件，计算签名后流式传入 R2，完成或失败后清理缓存，不把整个文件读入内存。

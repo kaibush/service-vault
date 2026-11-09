@@ -22,7 +22,7 @@ function storagePayload(value: StorageSettings) {
   return { enabled, accountId, endpoint, bucket, accessKeyId, secretAccessKey, publicUrl, prefix }
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers = new Headers(options.headers)
   const method = (options.method ?? 'GET').toUpperCase()
   let body: BodyInit | undefined
@@ -47,7 +47,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const payload = contentType.includes('application/json') ? await response.json() : null
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event('vault:unauthorized'))
-    throw new ApiError(response.status, payload?.error ?? `请求失败（${response.status}）`)
+    throw new ApiError(response.status, payload?.issues?.length ? `${payload.error}\n${payload.issues.slice(0, 20).join('\n')}` : payload?.error ?? `请求失败（${response.status}）`)
   }
   return payload as T
 }

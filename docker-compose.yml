@@ -15,10 +15,12 @@ services:
       VAULT_MAX_UPLOAD_MB: "8"
       TMPDIR: /tmp
       GOMEMLIMIT: 96MiB
+      VAULT_RUNNER_SOCKET: /run/vault-runner/codex.sock
     ports:
       - "127.0.0.1:8088:8088"
     volumes:
       - ./data:/data
+      - ./runner:/run/vault-runner:ro
     read_only: true
     tmpfs:
       - /tmp:size=16m,mode=1777
