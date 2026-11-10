@@ -252,6 +252,8 @@
   border-radius: var(--radius) !important;
   overflow: hidden;
 }
+/* Keep the theme's sticky code headers below app dialogs and their overlays. */
+.md-editor-preview { isolation: isolate; }
 .md-editor-toolbar-wrapper, .md-editor-footer {
   background: color-mix(in oklch, var(--muted) 70%, transparent) !important;
   border-color: var(--border) !important;
