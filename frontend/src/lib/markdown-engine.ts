@@ -9,7 +9,7 @@ import githubLight from 'highlight.js/styles/github.css?url'
 import githubDark from 'highlight.js/styles/github-dark.css?url'
 import katexCSS from 'katex/dist/katex.min.css?url'
 import 'md-editor-rt/lib/style.css'
-import { createElement, forwardRef } from 'react'
+import { createElement, forwardRef, useCallback, useEffect, useRef } from 'react'
 
 let mermaidOptions: import('mermaid').MermaidConfig = {}
 const lazyMermaid = {
@@ -39,7 +39,25 @@ function sanitize(html: string) {
   return DOMPurify.sanitize(html, { ADD_TAGS: ['math', 'semantics', 'annotation'], ADD_ATTR: ['target'], FORBID_TAGS: ['iframe', 'form', 'script'] })
 }
 
-export const MdEditor = forwardRef<ExposeParam, EditorProps>((props, ref) => createElement(Editor, { ...props, ref, sanitize, sanitizeMermaid: async (html) => sanitize(html) }))
+type ControlledEditorProps = EditorProps & { mode?: 'preview' | 'edit' | 'split' }
+
+export const MdEditor = forwardRef<ExposeParam, ControlledEditorProps>(({ mode, ...props }, ref) => {
+  const editor = useRef<ExposeParam | null>(null)
+  const attach = useCallback((instance: ExposeParam | null) => {
+    editor.current = instance
+    if (typeof ref === 'function') ref(instance)
+    else if (ref) ref.current = instance
+  }, [ref])
+  // md-editor-rt only reads preview props when it mounts. Use its public
+  // controls for subsequent mode changes, keeping CodeMirror/history alive.
+  useEffect(() => {
+    if (!mode) return
+    editor.current?.toggleHtmlPreview(false)
+    editor.current?.togglePreview(mode !== 'edit')
+    editor.current?.togglePreviewOnly(mode === 'preview')
+  }, [mode])
+  return createElement(Editor, { ...props, ref: attach, sanitize, sanitizeMermaid: async (html) => sanitize(html) })
+})
 
 export function MdPreview(props: MdPreviewProps) {
   return createElement(Preview, { ...props, sanitize, sanitizeMermaid: async (html) => sanitize(html) })

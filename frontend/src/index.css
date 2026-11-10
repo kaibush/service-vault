@@ -327,7 +327,8 @@
 .vault-md-editor .md-editor-content .cm-editor { background: var(--card); }
 .vault-md-editor .cm-scroller { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 14px; line-height: 1.9; }
 .vault-md-editor .cm-content { padding: 24px 20px; }
-.vault-md-editor.is-reading .md-editor-previewOnly { height: 100%; overflow: auto; padding: 28px 32px; }
+.vault-md-editor.is-reading .md-editor-input-wrapper { visibility: hidden; }
+.vault-md-editor.is-reading .md-editor-preview-wrapper { padding: 28px 32px; }
 .vault-md-preview .md-editor-preview { font-family: inherit; line-height: 1.9; color: var(--foreground); overflow-wrap: anywhere; }
 .vault-md-preview .md-editor-preview img { max-width: 100%; border-radius: 10px; }
 .vault-md-preview .md-editor-preview a { color: var(--primary); }
@@ -343,7 +344,7 @@
   .workspace-header { padding-left: 10px; padding-right: 10px; gap: 4px; }
   [data-slot='button'] { min-height: 36px; }
   input, textarea { font-size: 16px !important; }
-  .vault-md-editor.is-reading .md-editor-previewOnly { padding: 20px 16px; }
+  .vault-md-editor.is-reading .md-editor-preview-wrapper { padding: 20px 16px; }
   .metric-value { font-size: 26px; }
   .note-title-input { font-size: 22px !important; }
   .service-card [data-slot='card-footer'] { flex-wrap: wrap; gap: 6px; }

@@ -56,17 +56,13 @@ export function MarkdownEditor({ value, onChange, onSave, placeholder, className
   return (
     <div className={cn('vault-md-editor relative h-full min-h-0', mode === 'preview' && 'is-reading', className)} style={{ height }}>
       <Suspense fallback={<Skeleton className="h-full min-h-60 w-full rounded-xl" />}>
-        {mode === 'preview' ? (
-          <MdPreview id={editorId} language="zh-CN" theme={resolved} previewTheme="github" codeTheme="github" modelValue={value} noEcharts className="vault-md-preview h-full overflow-auto" />
-        ) : (
-          <MdEditor ref={editorRef} id={editorId} language="zh-CN" theme={resolved} previewTheme="github" codeTheme="github"
+          <MdEditor ref={editorRef} id={`${editorId}-${reactId}`} mode={mode} readOnly={mode === 'preview'} language="zh-CN" theme={resolved} previewTheme="github" codeTheme="github"
             modelValue={value} onChange={onChange} onSave={(next) => onSave?.(next)} onUploadImg={uploadImages}
             placeholder={placeholder ?? '写下你的想法… 支持 Markdown，粘贴或拖入图片即可上传。'}
-            toolbars={showPreviewControls ? [...toolbars.slice(0, -1), 'preview', 'previewOnly', 'catalog'] : toolbars}
-            preview={mode === 'split'} noPrettier noEcharts noImgZoomIn
-            footers={mode === 'split' ? ['markdownTotal', 'scrollSwitch'] : ['markdownTotal']}
+            toolbars={mode === 'preview' ? [] : showPreviewControls ? [...toolbars.slice(0, -1), 'preview', 'previewOnly', 'catalog'] : toolbars}
+            preview={mode !== 'edit'} noPrettier noEcharts noImgZoomIn
+            footers={mode === 'preview' ? [] : mode === 'split' ? ['markdownTotal', 'scrollSwitch'] : ['markdownTotal']}
             onError={(error) => toast.error(error.message)} style={{ height: '100%' }} />
-        )}
       </Suspense>
       {uploading > 0 && <div role="status" className="absolute right-4 bottom-10 flex items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg"><LoaderCircle className="size-4 animate-spin text-primary" /><ImagePlus className="size-4 text-muted-foreground" />正在上传图片…</div>}
     </div>
