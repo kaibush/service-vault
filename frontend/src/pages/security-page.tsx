@@ -46,9 +46,9 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean } = {}) 
     <div className="page-shell max-w-3xl">
       {!embedded && <PageHeader
         title="安全设置"
-        description="修改后，其他浏览器中的旧会话会立即失效。"
+        description="修改后，此账号在其他浏览器中的旧会话会立即失效。"
       />}
-      <TitledCard title="修改管理密码" description="使用至少 12 位密码。当前会话会保留。" icon={<LockKeyhole />} iconTone="muted">
+      <TitledCard title="修改登录密码" description="使用至少 12 位密码。当前会话会保留。" icon={<LockKeyhole />} iconTone="muted">
         <form noValidate onSubmit={form.handleSubmit(submit)} className="max-w-md"><FieldGroup>
           <PasswordField id="current" label="当前密码" registration={form.register('currentPassword')} error={form.formState.errors.currentPassword?.message} autoComplete="current-password" />
           <PasswordField id="new" label="新密码" registration={form.register('newPassword')} error={form.formState.errors.newPassword?.message} autoComplete="new-password" />

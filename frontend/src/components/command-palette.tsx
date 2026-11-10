@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Command } from 'cmdk'
 import { Boxes, Cloud, KeyRound, NotebookPen, Plus, Search, Star } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useCurrentUser } from '@/context/current-user'
 import { hostnameFromUrl } from '@/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -11,6 +12,7 @@ import { ServiceAvatar } from '@/components/service-avatar'
 import { Kbd } from '@/components/ui/kbd'
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const isAdmin = useCurrentUser().role === 'admin'
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const debouncedQuery = useDebouncedValue(query.trim(), 200)
@@ -43,9 +45,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     { path: '/posts/new', icon: Plus, title: '新增笔记', hint: '打开 Markdown 工作区' },
     { path: '/', icon: Boxes, title: '服务卡片', hint: '返回工作台' },
     { path: '/posts', icon: NotebookPen, title: '笔记', hint: '全部笔记' },
-    { path: '/settings?tab=security', icon: KeyRound, title: '安全设置', hint: '修改管理密码' },
+    { path: '/settings?tab=security', icon: KeyRound, title: '安全设置', hint: '修改登录密码' },
     { path: '/settings?tab=storage', icon: Cloud, title: 'R2 图片与附件存储', hint: '配置图床、附件上传与连接验证' },
-  ].filter((action) => `${action.title} ${action.hint}`.toLowerCase().includes(query.trim().toLowerCase()))
+  ].filter((action) => (isAdmin || action.path !== '/settings?tab=storage') && `${action.title} ${action.hint}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

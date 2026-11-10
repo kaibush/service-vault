@@ -52,13 +52,15 @@ func newTestEnvironment(t *testing.T, initialize bool) *testEnvironment {
 	if initialize {
 		response := environment.jsonRequest(environment.client, http.MethodPost, "/api/setup", map[string]any{
 			"setupToken": "test-setup-token-with-32-characters",
-			"password": testAdminPassword, "confirmPassword": testAdminPassword,
+			"username":   "admin", "password": testAdminPassword, "confirmPassword": testAdminPassword,
 		}, environment.csrf)
 		defer response.Body.Close()
 		if response.StatusCode != http.StatusCreated {
 			t.Fatalf("setup returned %d: %s", response.StatusCode, readBody(response.Body))
 		}
-		var result struct{ CSRFToken string `json:"csrfToken"` }
+		var result struct {
+			CSRFToken string `json:"csrfToken"`
+		}
 		decodeJSON(t, response.Body, &result)
 		environment.csrf = result.CSRFToken
 	}
@@ -111,7 +113,7 @@ func TestSetupRequiresCSRF(t *testing.T) {
 	environment := newTestEnvironment(t, false)
 	response := environment.jsonRequest(environment.client, http.MethodPost, "/api/setup", map[string]string{
 		"setupToken": "test-setup-token-with-32-characters",
-		"password": testAdminPassword, "confirmPassword": testAdminPassword,
+		"username":   "admin", "password": testAdminPassword, "confirmPassword": testAdminPassword,
 	}, "")
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusForbidden {
@@ -182,20 +184,32 @@ func TestEncryptedScreenshotRoundTrip(t *testing.T) {
 	var requestBody bytes.Buffer
 	writer := multipart.NewWriter(&requestBody)
 	part, err := writer.CreateFormFile("file", "控制台截图.png")
-	if err != nil { t.Fatal(err) }
-	if _, err := part.Write(png); err != nil { t.Fatal(err) }
-	if err := writer.Close(); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(png); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
 	request, err := http.NewRequest(http.MethodPost, environment.http.URL+"/api/services/"+jsonNumber(detail.Service.ID)+"/screenshots", &requestBody)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	request.Header.Set("X-CSRF-Token", environment.csrf)
 	upload, err := environment.client.Do(request)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer upload.Body.Close()
 	if upload.StatusCode != http.StatusCreated {
 		t.Fatalf("upload returned %d: %s", upload.StatusCode, readBody(upload.Body))
 	}
-	var screenshot struct{ ID int64 `json:"id"` }
+	var screenshot struct {
+		ID int64 `json:"id"`
+	}
 	decodeJSON(t, upload.Body, &screenshot)
 
 	entries, err := os.ReadDir(filepath.Join(environment.dataDir, "screenshots"))
@@ -203,16 +217,22 @@ func TestEncryptedScreenshotRoundTrip(t *testing.T) {
 		t.Fatalf("expected one encrypted screenshot: entries=%d error=%v", len(entries), err)
 	}
 	encrypted, err := os.ReadFile(filepath.Join(environment.dataDir, "screenshots", entries[0].Name()))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if bytes.Contains(encrypted, png) || bytes.Contains(encrypted, []byte("unique-image-plaintext-sentinel")) {
 		t.Fatal("screenshot file contains plaintext image")
 	}
 
 	download, err := environment.client.Get(environment.http.URL + "/api/screenshots/" + jsonNumber(screenshot.ID) + "/content")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer download.Body.Close()
 	actual, err := io.ReadAll(download.Body)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if download.StatusCode != http.StatusOK || !bytes.Equal(actual, png) {
 		t.Fatalf("screenshot round trip failed: status=%d", download.StatusCode)
 	}
@@ -223,7 +243,7 @@ func TestPasswordChangeInvalidatesOtherSessions(t *testing.T) {
 	secondJar, _ := cookiejar.New(nil)
 	secondClient := &http.Client{Jar: secondJar}
 	status := environment.status(secondClient)
-	login := environment.jsonRequest(secondClient, http.MethodPost, "/api/login", map[string]string{"password": testAdminPassword}, status.CSRFToken)
+	login := environment.jsonRequest(secondClient, http.MethodPost, "/api/login", map[string]string{"username": "admin", "password": testAdminPassword}, status.CSRFToken)
 	defer login.Body.Close()
 	if login.StatusCode != http.StatusOK {
 		t.Fatalf("second login returned %d", login.StatusCode)
@@ -239,7 +259,9 @@ func TestPasswordChangeInvalidatesOtherSessions(t *testing.T) {
 	}
 
 	oldSession, err := secondClient.Get(environment.http.URL + "/api/services")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer oldSession.Body.Close()
 	if oldSession.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("old session should be invalidated, got %d", oldSession.StatusCode)
@@ -264,6 +286,8 @@ func jsonNumber(value int64) string {
 
 func mustJSON(value any) []byte {
 	encoded, err := json.Marshal(value)
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 	return encoded
 }

@@ -163,7 +163,11 @@ func (s *Server) saveProject(c *gin.Context) {
 		}
 		p.UpdatedAt = time.Now().Unix()
 	}
-	if input.Directory != "" {
+	if currentUser(c).Role != "admin" && input.Directory != p.Directory {
+		writeError(c, 403, "只有管理员可以修改本机项目目录")
+		return
+	}
+	if input.Directory != "" && input.Directory != p.Directory {
 		response, e := s.runnerRequest(c.Request.Context(), "GET", "/directories?path="+url.QueryEscape(input.Directory), nil)
 		if e != nil {
 			writeError(c, 503, e.Error())

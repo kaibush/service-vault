@@ -1,3 +1,4 @@
+import { useCurrentUser } from '@/context/current-user'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Folder, LoaderCircle, Save } from 'lucide-react'
@@ -27,6 +28,7 @@ export function ProjectEditor({
   project?: Project
   onClose: () => void
 }) {
+  const isAdmin = useCurrentUser().role === 'admin'
   const client = useQueryClient()
   const [name, setName] = useState(project?.name ?? '')
   const [directory, setDirectory] = useState(project?.directory ?? '')
@@ -86,6 +88,7 @@ export function ProjectEditor({
               <div className="flex gap-2">
                 <Input
                   id="project-directory"
+                  disabled={!isAdmin}
                   value={directory}
                   onChange={(e) => setDirectory(e.target.value)}
                   placeholder="/root/project/my-project"
@@ -93,6 +96,7 @@ export function ProjectEditor({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={!isAdmin}
                   onClick={() => setBrowse((v) => !v)}
                 >
                   <Folder />
@@ -100,7 +104,7 @@ export function ProjectEditor({
                 </Button>
               </div>
               <FieldDescription>
-                Codex 在此目录执行。只接受执行器允许的项目目录。
+                管理员可绑定本机目录，让 Codex 在项目中执行任务。
               </FieldDescription>
             </Field>
             {browse && (

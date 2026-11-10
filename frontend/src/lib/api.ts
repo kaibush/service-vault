@@ -1,4 +1,4 @@
-import type { AuthStatus, Post, PostDetail, PostInput, Screenshot, Service, ServiceDetail, ServiceInput, StorageSettings, UploadedImage } from '@/types'
+import type { AuthStatus, User, Post, PostDetail, PostInput, Screenshot, Service, ServiceDetail, ServiceInput, StorageSettings, UploadedImage } from '@/types'
 
 let csrfToken = ''
 
@@ -80,10 +80,14 @@ function uploadAttachment(file: File, onProgress?: (percent: number) => void, si
 
 export const api = {
   status: () => request<AuthStatus>('/api/auth/status'),
-  setup: (body: { setupToken: string; password: string; confirmPassword: string }) =>
-    request<{ authenticated: true; csrfToken: string }>('/api/setup', { method: 'POST', body }),
-  login: (password: string) =>
-    request<{ authenticated: true; csrfToken: string }>('/api/login', { method: 'POST', body: { password } }),
+  setup: (body: { setupToken: string; username: string; displayName: string; password: string; confirmPassword: string }) =>
+    request<{ authenticated: true; csrfToken: string; user: User }>('/api/setup', { method: 'POST', body }),
+  login: (username: string, password: string) =>
+    request<{ authenticated: true; csrfToken: string; user: User }>('/api/login', { method: 'POST', body: { username, password } }),
+  users: () => request<{ users: User[] }>('/api/users'),
+  saveUser: (id: number | undefined, body: { username: string; displayName: string; role: User['role']; disabled: boolean; password: string }) =>
+    request<{ user: User; csrfToken?: string }>(`/api/users${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body }),
+  deleteUser: (id: number) => request<void>(`/api/users/${id}`, { method: 'DELETE' }),
   logout: () => request<{ authenticated: false; csrfToken: string }>('/api/logout', { method: 'POST' }),
   services: (query = '', category = '') => {
     const params = new URLSearchParams()

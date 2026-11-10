@@ -53,7 +53,7 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
 		if err := resetPassword(cfg); err != nil {
-			slog.Error("重置管理密码失败", "error", err)
+			slog.Error("重置登录密码失败", "error", err)
 			os.Exit(1)
 		}
 		return
@@ -96,13 +96,13 @@ func resetPassword(cfg config.Config) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("reset-password 必须在交互式终端中执行")
 	}
-	fmt.Fprint(os.Stderr, "输入新的管理密码：")
+	fmt.Fprint(os.Stderr, "输入新的登录密码：")
 	first, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(os.Stderr, "再次输入新的管理密码：")
+	fmt.Fprint(os.Stderr, "再次输入新的登录密码：")
 	second, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
@@ -126,13 +126,20 @@ func resetPassword(cfg config.Config) error {
 		return err
 	}
 	defer database.Close()
-	if _, err := database.SetAdminPassword(context.Background(), hash); err != nil {
+	username := "admin"
+	if len(os.Args) > 2 {
+		username = os.Args[2]
+	}
+	user, err := database.UserByUsername(context.Background(), username)
+	if err != nil {
+		return fmt.Errorf("用户不存在：%s，请指定 reset-password <用户名>", username)
+	}
+	user.PasswordHash = hash
+	user.Disabled = false
+	if _, err = database.UpdateUser(context.Background(), user); err != nil {
 		return err
 	}
-	if err := database.DeleteAllSessions(context.Background()); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stderr, "管理密码已重置，所有旧会话已经退出。")
+	fmt.Fprintln(os.Stderr, "登录密码已重置，此用户的旧会话已经退出。")
 	return nil
 }
 

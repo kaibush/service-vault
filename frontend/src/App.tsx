@@ -16,14 +16,23 @@ import { AccountsPage } from '@/pages/accounts-page'
 import { ProjectsPage } from '@/pages/projects-page'
 import { ProvidersPage } from '@/pages/providers-page'
 import { WorkbenchPage } from '@/pages/workbench-page'
+import { UsersPage } from '@/pages/users-page'
+import { CurrentUserContext } from '@/context/current-user'
 
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false },
+  },
 })
 
 export default function App() {
   const client = useQueryClient()
-  const status = useQuery({ queryKey: ['auth-status'], queryFn: api.status, staleTime: 0 })
+  const status = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: api.status,
+    staleTime: 0,
+    refetchInterval: 60_000,
+  })
 
   useEffect(() => {
     if (status.data?.csrfToken) setCSRF(status.data.csrfToken)
@@ -32,14 +41,18 @@ export default function App() {
   useEffect(() => {
     if (status.isLoading || !status.data) return
     if (status.data.authenticated && !status.data.setupRequired) {
-      syncVisoraUser({ id: 'admin', name: '管理员' })
+      syncVisoraUser({
+        id: String(status.data.user?.id),
+        name: status.data.user?.role === 'admin' ? '管理员' : '成员',
+      })
       return
     }
     syncVisoraUser(null)
   }, [status.isLoading, status.data])
 
   useEffect(() => {
-    const expired = () => client.invalidateQueries({ queryKey: ['auth-status'] })
+    const expired = () =>
+      client.invalidateQueries({ queryKey: ['auth-status'] })
     window.addEventListener('vault:unauthorized', expired)
     return () => window.removeEventListener('vault:unauthorized', expired)
   }, [client])
@@ -59,44 +72,113 @@ export default function App() {
       <div className="grid min-h-svh place-items-center p-6 text-center">
         <div>
           <h1 className="text-xl font-semibold">无法连接 Service Vault</h1>
-          <p className="mt-2 text-sm text-muted-foreground">请检查服务日志和 /api/healthz。</p>
-          <button type="button" onClick={() => status.refetch()} className="mt-4 rounded-lg border bg-card px-4 py-2 text-sm">重新连接</button>
+          <p className="mt-2 text-sm text-muted-foreground">
+            请检查服务日志和 /api/healthz。
+          </p>
+          <button
+            type="button"
+            onClick={() => status.refetch()}
+            className="mt-4 rounded-lg border bg-card px-4 py-2 text-sm"
+          >
+            重新连接
+          </button>
         </div>
       </div>
     )
   }
 
-  const updateAuth = (next: AuthStatus) => client.setQueryData(['auth-status'], next)
-  if (status.data.setupRequired || !status.data.authenticated) {
+  const updateAuth = (next: AuthStatus) =>
+    client.setQueryData(['auth-status'], next)
+  if (
+    status.data.setupRequired ||
+    !status.data.authenticated ||
+    !status.data.user
+  ) {
     return (
       <AuthPage
         status={status.data}
-        onAuthenticated={(csrfToken) => {
+        onAuthenticated={(csrfToken, user) => {
           setCSRF(csrfToken)
-          updateAuth({ ...status.data!, setupRequired: false, authenticated: true, csrfToken })
+          client.removeQueries({
+            predicate: (query) => query.queryKey[0] !== 'auth-status',
+          })
+          updateAuth({
+            ...status.data!,
+            setupRequired: false,
+            authenticated: true,
+            csrfToken,
+            user,
+          })
         }}
       />
     )
   }
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<AdminLayout onLoggedOut={(csrfToken) => updateAuth({ ...status.data!, authenticated: false, serviceCount: 0, csrfToken })} />}>
-          <Route index element={<DashboardPage />} />
-          <Route path="services/new" element={<ServiceFormPage />} />
-          <Route path="services/:id" element={<ServiceDetailPage />} />
-          <Route path="services/:id/edit" element={<ServiceFormPage />} />
-          <Route path="posts/*" element={<NotesWorkspace />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="accounts" element={<AccountsPage />} />
-          <Route path="projects" element={<ProjectsPage />} />
-          <Route path="providers" element={<ProvidersPage />} />
-          <Route path="workbench" element={<WorkbenchPage />} />
-          <Route path="security" element={<Navigate to="/settings?tab=security" replace />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <CurrentUserContext.Provider value={status.data.user}>
+      <BrowserRouter>
+        <Routes>
+          <Route
+            element={
+              <AdminLayout
+                onLoggedOut={(csrfToken) =>
+                  updateAuth({
+                    ...status.data!,
+                    authenticated: false,
+                    serviceCount: 0,
+                    csrfToken,
+                    user: null,
+                  })
+                }
+              />
+            }
+          >
+            <Route index element={<DashboardPage />} />
+            <Route path="services/new" element={<ServiceFormPage />} />
+            <Route path="services/:id" element={<ServiceDetailPage />} />
+            <Route path="services/:id/edit" element={<ServiceFormPage />} />
+            <Route path="posts/*" element={<NotesWorkspace />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="accounts" element={<AccountsPage />} />
+            <Route path="projects" element={<ProjectsPage />} />
+            <Route
+              path="providers"
+              element={
+                status.data.user.role === 'admin' ? (
+                  <ProvidersPage />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
+            <Route
+              path="workbench"
+              element={
+                status.data.user.role === 'admin' ? (
+                  <WorkbenchPage />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
+            <Route
+              path="users"
+              element={
+                status.data.user.role === 'admin' ? (
+                  <UsersPage />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
+            <Route
+              path="security"
+              element={<Navigate to="/settings?tab=security" replace />}
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </CurrentUserContext.Provider>
   )
 }

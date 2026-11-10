@@ -12,13 +12,18 @@ import (
 	"service-vault/internal/vaultcrypto"
 )
 
+var dummyPasswordHash, _ = vaultcrypto.HashPassword("service-vault-login-placeholder")
+
 type setupRequest struct {
+	Username        string `json:"username"`
+	DisplayName     string `json:"displayName"`
 	SetupToken      string `json:"setupToken"`
 	Password        string `json:"password"`
 	ConfirmPassword string `json:"confirmPassword"`
 }
 
 type loginRequest struct {
+	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
@@ -41,11 +46,13 @@ func (s *Server) authStatus(c *gin.Context) {
 		writeError(c, http.StatusInternalServerError, "无法创建安全令牌")
 		return
 	}
+	var user *store.User
 	authenticated := false
 	serviceCount := 0
 	if setupComplete {
 		if session, _, ok := s.loadSession(c); ok {
 			authenticated = true
+			user = &session.User
 			csrf = session.CSRFToken
 			serviceCount, _ = s.store.ServiceCount(c.Request.Context())
 		}
@@ -55,6 +62,7 @@ func (s *Server) authStatus(c *gin.Context) {
 		"authenticated": authenticated,
 		"csrfToken":     csrf,
 		"serviceCount":  serviceCount,
+		"user":          user,
 	})
 }
 
@@ -81,23 +89,32 @@ func (s *Server) setup(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "两次输入的密码不一致")
 		return
 	}
+	user := store.User{Username: strings.TrimSpace(request.Username), DisplayName: strings.TrimSpace(request.DisplayName), Role: "admin"}
+	if user.DisplayName == "" {
+		user.DisplayName = user.Username
+	}
+	if err := validateUser(user); err != nil {
+		writeError(c, 400, err.Error())
+		return
+	}
 	hash, err := vaultcrypto.HashPassword(request.Password)
 	if err != nil {
 		writeError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	version, err := s.store.SetAdminPassword(c.Request.Context(), hash)
-	if err != nil {
-		writeError(c, http.StatusInternalServerError, "初始化失败")
+	user.PasswordHash = hash
+	user, err = s.store.CreateUser(c.Request.Context(), user, true)
+	if userError(c, err) {
 		return
 	}
-	_ = s.store.DeleteAllSessions(c.Request.Context())
-	csrf, err := s.createSession(c, version)
+	_ = s.store.RecordLogin(c.Request.Context(), user.ID)
+	user.LastLoginAt = time.Now().Unix()
+	csrf, err := s.createSession(c, user)
 	if err != nil {
 		writeError(c, http.StatusInternalServerError, "初始化完成，但无法创建登录会话，请重新登录")
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"authenticated": true, "csrfToken": csrf})
+	c.JSON(http.StatusCreated, gin.H{"authenticated": true, "csrfToken": csrf, "user": user})
 }
 
 func (s *Server) login(c *gin.Context) {
@@ -120,24 +137,26 @@ func (s *Server) login(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "请求格式不正确")
 		return
 	}
-	hash, err := s.store.AdminPasswordHash(c.Request.Context())
-	if err != nil || !vaultcrypto.CheckPassword(hash, request.Password) {
+	user, err := s.store.UserByUsername(c.Request.Context(), request.Username)
+	hash := user.PasswordHash
+	if err != nil {
+		hash = dummyPasswordHash
+	}
+	valid := vaultcrypto.CheckPassword(hash, request.Password)
+	if err != nil || !valid || user.Disabled {
 		s.recordLoginFailure(key)
-		writeError(c, http.StatusUnauthorized, "密码不正确")
+		writeError(c, http.StatusUnauthorized, "用户名或密码不正确，或账号已停用")
 		return
 	}
 	s.clearLoginFailures(key)
-	version, err := s.store.AuthVersion(c.Request.Context())
-	if err != nil || version == 0 {
-		writeError(c, http.StatusInternalServerError, "无法创建登录会话")
-		return
-	}
-	csrf, err := s.createSession(c, version)
+	_ = s.store.RecordLogin(c.Request.Context(), user.ID)
+	user.LastLoginAt = time.Now().Unix()
+	csrf, err := s.createSession(c, user)
 	if err != nil {
 		writeError(c, http.StatusInternalServerError, "无法创建登录会话")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"authenticated": true, "csrfToken": csrf})
+	c.JSON(http.StatusOK, gin.H{"authenticated": true, "csrfToken": csrf, "user": user})
 }
 
 func (s *Server) logout(c *gin.Context) {
@@ -161,8 +180,8 @@ func (s *Server) changePassword(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, "两次输入的新密码不一致")
 		return
 	}
-	currentHash, err := s.store.AdminPasswordHash(c.Request.Context())
-	if err != nil || !vaultcrypto.CheckPassword(currentHash, request.CurrentPassword) {
+	user, err := s.store.User(c.Request.Context(), currentUser(c).ID)
+	if err != nil || !vaultcrypto.CheckPassword(user.PasswordHash, request.CurrentPassword) {
 		writeError(c, http.StatusUnauthorized, "当前密码不正确")
 		return
 	}
@@ -175,21 +194,17 @@ func (s *Server) changePassword(c *gin.Context) {
 		writeError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	version, err := s.store.SetAdminPassword(c.Request.Context(), newHash)
-	if err != nil {
-		writeError(c, http.StatusInternalServerError, "修改密码失败")
+	user.PasswordHash = newHash
+	user, err = s.store.UpdateUser(c.Request.Context(), user)
+	if userError(c, err) {
 		return
 	}
-	if err := s.store.DeleteAllSessions(c.Request.Context()); err != nil {
-		writeError(c, http.StatusInternalServerError, "密码已修改，请重新登录")
-		return
-	}
-	csrf, err := s.createSession(c, version)
+	csrf, err := s.createSession(c, user)
 	if err != nil {
 		writeError(c, http.StatusInternalServerError, "密码已修改，请重新登录")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "密码已修改，其他登录会话已退出", "csrfToken": csrf})
+	c.JSON(http.StatusOK, gin.H{"message": "密码已修改，此账号的其他登录会话已退出", "csrfToken": csrf})
 }
 
 func (s *Server) loginAllowed(key string) bool {

@@ -132,7 +132,11 @@ func (s *Server) routes() *gin.Engine {
 	api.POST("/login", s.requirePreAuthCSRF(), s.login)
 
 	private := api.Group("")
-	private.Use(s.requireAuthentication(), s.requireSessionCSRF())
+	private.Use(s.requireAuthentication(), s.requireSessionCSRF(), s.requireUserPermissions())
+	private.GET("/users", s.listUsers)
+	private.POST("/users", s.saveUser)
+	private.PUT("/users/:id", s.saveUser)
+	private.DELETE("/users/:id", s.deleteUser)
 	private.POST("/logout", s.logout)
 	private.GET("/services", s.listServices)
 	private.POST("/services", s.createService)
@@ -292,12 +296,6 @@ func (s *Server) loadSession(c *gin.Context) (store.Session, []byte, bool) {
 		s.clearSessionCookie(c)
 		return store.Session{}, nil, false
 	}
-	version, err := s.store.AuthVersion(c.Request.Context())
-	if err != nil || version == 0 || session.AuthVersion != version {
-		_ = s.store.DeleteSession(c.Request.Context(), hash[:])
-		s.clearSessionCookie(c)
-		return store.Session{}, nil, false
-	}
 	return session, hash[:], true
 }
 
@@ -331,7 +329,7 @@ func (s *Server) requireSessionCSRF() gin.HandlerFunc {
 	}
 }
 
-func (s *Server) createSession(c *gin.Context, authVersion int64) (string, error) {
+func (s *Server) createSession(c *gin.Context, user store.User) (string, error) {
 	token, err := vaultcrypto.RandomToken(32)
 	if err != nil {
 		return "", err
@@ -343,7 +341,7 @@ func (s *Server) createSession(c *gin.Context, authVersion int64) (string, error
 	hash := vaultcrypto.TokenKey(token)
 	expires := time.Now().Add(s.cfg.SessionTTL)
 	if err := s.store.CreateSession(c.Request.Context(), store.Session{
-		TokenHash: hash[:], CSRFToken: csrf, AuthVersion: authVersion, ExpiresAt: expires.Unix(),
+		TokenHash: hash[:], CSRFToken: csrf, AuthVersion: user.AuthVersion, UserID: user.ID, ExpiresAt: expires.Unix(),
 	}); err != nil {
 		return "", err
 	}

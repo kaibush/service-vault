@@ -1,8 +1,20 @@
+export type User = {
+  id: number
+  username: string
+  displayName: string
+  role: 'admin' | 'member'
+  disabled: boolean
+  createdAt: number
+  updatedAt: number
+  lastLoginAt: number
+}
+
 export type AuthStatus = {
   setupRequired: boolean
   authenticated: boolean
   csrfToken: string
   serviceCount: number
+  user: User | null
 }
 
 export type Service = {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useCurrentUser } from '@/context/current-user'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Folder, Plus, Pencil, Trash2 } from 'lucide-react'
@@ -17,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/empty-state'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 export function ProjectsPage() {
+  const isAdmin = useCurrentUser().role === 'admin'
   const client = useQueryClient()
   const list = useQuery({
     queryKey: ['projects'],
@@ -65,9 +67,9 @@ export function ProjectsPage() {
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/accounts?project=${p.id}`}>查看账号</Link>
                 </Button>
-                <Button asChild variant="outline" size="sm">
+                {isAdmin && <Button asChild variant="outline" size="sm">
                   <Link to={`/workbench?project=${p.id}`}>打开工作台</Link>
-                </Button>
+                </Button>}
                 <Button
                   variant="ghost"
                   size="icon"

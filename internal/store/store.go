@@ -43,6 +43,8 @@ type Screenshot struct {
 }
 
 type Session struct {
+	UserID      int64
+	User        User
 	TokenHash   []byte
 	CSRFToken   string
 	AuthVersion int64
@@ -170,89 +172,31 @@ func (s *Store) initialize() error {
 			return fmt.Errorf("initialize SQLite: %w", err)
 		}
 	}
-	return nil
+	return s.initUsers()
 }
 
 func (s *Store) SetupComplete(ctx context.Context) (bool, error) {
 	var count int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM settings WHERE key='admin_password_hash'`).Scan(&count)
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM users`).Scan(&count)
 	return count > 0, err
-}
-
-func (s *Store) AdminPasswordHash(ctx context.Context) ([]byte, error) {
-	var value []byte
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='admin_password_hash'`).Scan(&value)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return value, err
-}
-
-func (s *Store) AuthVersion(ctx context.Context) (int64, error) {
-	var value string
-	err := s.db.QueryRowContext(ctx, `SELECT CAST(value AS TEXT) FROM settings WHERE key='auth_version'`).Scan(&value)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	var version int64
-	if _, err := fmt.Sscan(value, &version); err != nil {
-		return 0, fmt.Errorf("invalid auth version: %w", err)
-	}
-	return version, nil
-}
-
-func (s *Store) SetAdminPassword(ctx context.Context, hash []byte) (int64, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-
-	var current int64
-	var text string
-	err = tx.QueryRowContext(ctx, `SELECT CAST(value AS TEXT) FROM settings WHERE key='auth_version'`).Scan(&text)
-	if err == nil {
-		if _, scanErr := fmt.Sscan(text, &current); scanErr != nil {
-			return 0, scanErr
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
-	}
-	version := current + 1
-	now := time.Now().Unix()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO settings(key,value,updated_at) VALUES('admin_password_hash',?,?)
-		ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
-	`, hash, now); err != nil {
-		return 0, err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO settings(key,value,updated_at) VALUES('auth_version',?,?)
-		ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
-	`, fmt.Sprintf("%d", version), now); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
-	return version, nil
 }
 
 func (s *Store) CreateSession(ctx context.Context, session Session) error {
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO sessions(token_hash,csrf_token,auth_version,expires_at) VALUES(?,?,?,?)
-	`, session.TokenHash, session.CSRFToken, session.AuthVersion, session.ExpiresAt)
+		INSERT INTO sessions(token_hash,csrf_token,auth_version,expires_at,user_id) VALUES(?,?,?,?,?)
+	`, session.TokenHash, session.CSRFToken, session.AuthVersion, session.ExpiresAt, session.UserID)
 	return err
 }
 
 func (s *Store) GetSession(ctx context.Context, tokenHash []byte) (Session, error) {
 	var session Session
 	err := s.db.QueryRowContext(ctx, `
-		SELECT token_hash,csrf_token,auth_version,expires_at FROM sessions WHERE token_hash=?
-	`, tokenHash).Scan(&session.TokenHash, &session.CSRFToken, &session.AuthVersion, &session.ExpiresAt)
+		SELECT s.token_hash,s.csrf_token,s.auth_version,s.expires_at,s.user_id,
+ u.id,u.username,u.display_name,u.role,u.disabled,u.created_at,u.updated_at,u.last_login_at
+ FROM sessions s JOIN users u ON u.id=s.user_id
+ WHERE s.token_hash=? AND u.disabled=0 AND u.auth_version=s.auth_version
+	`, tokenHash).Scan(&session.TokenHash, &session.CSRFToken, &session.AuthVersion, &session.ExpiresAt, &session.UserID,
+		&session.User.ID, &session.User.Username, &session.User.DisplayName, &session.User.Role, &session.User.Disabled, &session.User.CreatedAt, &session.User.UpdatedAt, &session.User.LastLoginAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
