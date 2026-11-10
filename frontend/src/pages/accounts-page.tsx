@@ -588,8 +588,7 @@ function AccountImport({
         <DialogHeader>
           <DialogTitle>批量导入账号</DialogTitle>
           <DialogDescription>
-            支持带表头的 CSV 和 JSON
-            数组。项目、名称、账号、密码、备注、网址、创建时间可分别导入。
+            支持 CSV 和 JSON 数组。CSV 可带表头，也可直接粘贴账号数据行。
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
@@ -662,10 +661,15 @@ function AccountImport({
             <Textarea
               id="account-import-content"
               className="min-h-36 font-mono"
+              aria-describedby="account-import-help"
               value={input.content}
               onChange={(e) => update({ content: e.target.value })}
               placeholder="项目,名称,账号,密码,备注,网址,创建时间"
             />
+            <FieldDescription id="account-import-help">
+              无表头时须按项目、名称、账号、密码、备注、网址、创建时间排列，共 7 列。
+              日期支持 2026-11-03 或 2026/11/03 11:13，未指定时区按 UTC。
+            </FieldDescription>
           </Field>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox

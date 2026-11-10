@@ -154,17 +154,49 @@ func parseAccountsImport(format, content string) ([]importAccount, error) {
 	}
 	reader := csv.NewReader(strings.NewReader(content))
 	reader.FieldsPerRecord = -1
-	header, err := reader.Read()
-	if err != nil {
-		return nil, errors.New("CSV 缺少表头")
+	first, err := reader.Read()
+	if err == io.EOF {
+		return nil, errors.New("CSV 内容为空，请添加账号数据")
 	}
-	aliases := map[string]string{"项目": "project", "项目名称": "project", "名称": "label", "账号名称": "label", "账号": "username", "用户名": "username", "密码": "password", "备注": "notes", "网址": "url", "创建时间": "createdAt", "createdat": "createdAt", "created_at": "createdAt"}
-	for i, h := range header {
-		h = strings.TrimSpace(h)
-		if a, ok := aliases[strings.ToLower(h)]; ok {
-			h = a
+	if err != nil {
+		return nil, fmt.Errorf("CSV 格式错误：%v", err)
+	}
+	aliases := map[string]string{
+		"项目": "project", "项目名称": "project", "project": "project",
+		"名称": "label", "账号名称": "label", "label": "label",
+		"账号": "username", "用户名": "username", "username": "username",
+		"密码": "password", "password": "password", "备注": "notes", "notes": "notes",
+		"网址": "url", "url": "url", "创建时间": "createdAt", "createdat": "createdAt", "created_at": "createdAt",
+	}
+	header := make([]string, len(first))
+	seen := map[string]bool{}
+	recognized, duplicate := 0, false
+	for i, h := range first {
+		header[i] = strings.TrimSpace(h)
+		if a, ok := aliases[strings.ToLower(header[i])]; ok {
+			header[i] = a
+			recognized++
+			duplicate = duplicate || seen[a]
+			seen[a] = true
 		}
-		header[i] = h
+	}
+	// Detect column names without treating a single header-like data value as a header.
+	hasHeader := recognized == len(first) || (seen["label"] && recognized >= 2)
+	if hasHeader {
+		if !seen["label"] {
+			return nil, errors.New("CSV 表头必须包含名称（label）列")
+		}
+		if duplicate {
+			return nil, errors.New("CSV 表头包含重复字段，请检查列名")
+		}
+	} else {
+		if len(first) != 7 {
+			return nil, errors.New("无表头 CSV 必须按项目、名称、账号、密码、备注、网址、创建时间的顺序提供 7 列；其他列顺序请添加表头")
+		}
+		header = []string{"project", "label", "username", "password", "notes", "url", "createdAt"}
+		// Re-read the first record as data, preserving quoted fields and credential whitespace.
+		reader = csv.NewReader(strings.NewReader(content))
+		reader.FieldsPerRecord = -1
 	}
 	rows := []importAccount{}
 	for {
@@ -173,10 +205,11 @@ func parseAccountsImport(format, content string) ([]importAccount, error) {
 			break
 		}
 		if e != nil {
-			return nil, fmt.Errorf("CSV 第 %d 行格式错误：%v", len(rows)+2, e)
+			return nil, fmt.Errorf("CSV 格式错误：%v", e)
 		}
 		if len(fields) != len(header) {
-			return nil, fmt.Errorf("CSV 第 %d 行列数与表头不一致", len(rows)+2)
+			line, _ := reader.FieldPos(0)
+			return nil, fmt.Errorf("CSV 第 %d 行应为 %d 列，实际为 %d 列", line, len(header), len(fields))
 		}
 		m := map[string]string{}
 		for i, v := range fields {
@@ -187,21 +220,25 @@ func parseAccountsImport(format, content string) ([]importAccount, error) {
 			return nil, errors.New("每次最多导入 5000 条账号")
 		}
 	}
+	if len(rows) == 0 {
+		return nil, errors.New("CSV 只有表头，请添加至少一条账号数据")
+	}
 	return rows, nil
 }
 func importTime(value string) (int64, error) {
+	value = strings.TrimSpace(value)
 	if value == "" {
 		return time.Now().Unix(), nil
 	}
 	if n, e := strconv.ParseInt(value, 10, 64); e == nil {
 		return n, nil
 	}
-	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02", "2006/01/02 15:04:05", "2006/01/02 15:04", "2006/01/02"} {
 		if date, e := time.Parse(layout, value); e == nil {
 			return date.Unix(), nil
 		}
 	}
-	return 0, errors.New("创建时间请使用 Unix 秒、ISO 8601 或 YYYY-MM-DD")
+	return 0, errors.New("创建时间请使用 Unix 秒、ISO 8601、YYYY-MM-DD 或 YYYY/MM/DD；日期后可加 HH:mm 或 HH:mm:ss（无时区时按 UTC）")
 }
 func (s *Server) importAccounts(c *gin.Context) {
 	var input struct {
