@@ -67,9 +67,11 @@ export function ProjectsPage() {
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/accounts?project=${p.id}`}>查看账号</Link>
                 </Button>
-                {isAdmin && <Button asChild variant="outline" size="sm">
-                  <Link to={`/workbench?project=${p.id}`}>打开工作台</Link>
-                </Button>}
+                {isAdmin && (
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/workbench?project=${p.id}`}>打开工作台</Link>
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -107,7 +109,7 @@ export function ProjectsPage() {
         open={!!remove}
         onOpenChange={(v) => !v && setRemove(undefined)}
         title="删除项目？"
-        description="有账号或任务会话的项目需要先清理关联记录。"
+        description="有账号或任务会话的项目需要先清理关联记录，删除项目会一并删除其空表格和列配置。"
         confirmText="删除项目"
         destructive
         loading={pending}
@@ -118,6 +120,7 @@ export function ProjectsPage() {
             .deleteProject(remove.id)
             .then(() => {
               client.invalidateQueries({ queryKey: ['projects'] })
+              client.invalidateQueries({ queryKey: ['account-tables'] })
               setRemove(undefined)
             })
             .catch((e) => toast.error(e.message))

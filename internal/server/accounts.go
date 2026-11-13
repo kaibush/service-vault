@@ -19,19 +19,24 @@ import (
 func (s *Server) listAccounts(c *gin.Context) {
 	s.workMu.Lock()
 	defer s.workMu.Unlock()
-	table, e := s.accountTable(c.Request.Context(), defaultAccountTableID)
-	if workspaceError(c, e) {
-		return
-	}
 	items, e := workspaceList[workspaceAccount](s, c.Request.Context(), "account")
 	if workspaceError(c, e) {
 		return
 	}
 	result := []workspaceAccount{}
 	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
+	tables := map[string]accountTable{}
 	for _, item := range items {
-		if tableID(item) != defaultAccountTableID {
+		if !isPrimaryAccountTable(tableID(item)) {
 			continue
+		}
+		table, ok := tables[tableID(item)]
+		if !ok {
+			table, e = s.accountTable(c.Request.Context(), tableID(item))
+			if workspaceError(c, e) {
+				return
+			}
+			tables[table.ID] = table
 		}
 		setAccountValues(&item, table, rawAccountValues(item))
 		if p := c.Query("projectId"); p != "" && item.ProjectID != p {
@@ -91,6 +96,10 @@ func (s *Server) saveAccount(c *gin.Context) {
 			return
 		}
 		item.UpdatedAt = time.Now().Unix()
+		if item.ProjectID != input.ProjectID {
+			writeError(c, 400, "各项目的列配置独立，请在目标项目新建记录后再删除原记录")
+			return
+		}
 	}
 	item.ProjectID = input.ProjectID
 	item.Label = strings.TrimSpace(input.Label)
@@ -107,7 +116,7 @@ func (s *Server) saveAccount(c *gin.Context) {
 		writeError(c, 400, e.Error())
 		return
 	}
-	if tableID(item) != defaultAccountTableID {
+	if !isPrimaryAccountTable(tableID(item)) {
 		writeError(c, 400, "请在所属表格中编辑这条记录")
 		return
 	}
@@ -308,7 +317,7 @@ func (s *Server) importAccounts(c *gin.Context) {
 	seen := map[string]bool{}
 	key := func(a workspaceAccount) string { return a.ProjectID + "\x00" + a.Label + "\x00" + a.Username }
 	for _, a := range existing {
-		if tableID(a) != defaultAccountTableID {
+		if !isPrimaryAccountTable(tableID(a)) {
 			continue
 		}
 		seen[key(a)] = true
@@ -318,6 +327,7 @@ func (s *Server) importAccounts(c *gin.Context) {
 	issues := []string{}
 	skipped := 0
 	newProjects := 0
+	projectTables := map[string]accountTable{}
 	for i, row := range rows {
 		var project workspaceProject
 		if input.ProjectID != "" {
@@ -341,6 +351,13 @@ func (s *Server) importAccounts(c *gin.Context) {
 					return
 				}
 				records = append(records, r)
+				table := projectAccountTable(project, defaultAccountTable())
+				projectTables[project.ID] = table
+				r, e = s.encodeWorkspace("account-table", table.ID, table)
+				if workspaceError(c, e) {
+					return
+				}
+				records = append(records, r)
 				newProjects++
 			}
 		}
@@ -353,7 +370,15 @@ func (s *Server) importAccounts(c *gin.Context) {
 			issues = append(issues, fmt.Sprintf("第 %d 条：%s", i+1, e.Error()))
 			continue
 		}
-		if e = s.prepareLegacyAccount(c.Request.Context(), &item); e != nil {
+		table, ok := projectTables[project.ID]
+		if !ok {
+			table, e = s.accountTable(c.Request.Context(), projectAccountTableID(project.ID))
+			if workspaceError(c, e) {
+				return
+			}
+			projectTables[project.ID] = table
+		}
+		if e = prepareLegacyAccountWithTable(&item, table); e != nil {
 			issues = append(issues, fmt.Sprintf("第 %d 条：%s", i+1, e.Error()))
 			continue
 		}

@@ -1,4 +1,4 @@
-// Use an initialized disposable vault. This test changes the default table schema.
+// Use an initialized disposable vault. This test changes project table schemas.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer-core')
@@ -129,7 +129,13 @@ const pass = (s) => {
       projectId: '',
       skipDuplicates: true,
     })
-    await page.reload({ waitUntil: 'networkidle0' })
+    const project = (await api('/api/projects')).projects.find(
+      (p) => p.name === '浏览器回归',
+    )
+    const primaryTableId = `project:${project.id}`
+    await page.goto(origin + '/accounts?project=' + project.id, {
+      waitUntil: 'networkidle0',
+    })
     await page.waitForSelector('[aria-label="编辑 名称：原有账号"]')
     assert(!(await page.content()).includes('legacy-browser-secret'))
     await click('[aria-label="编排列"]')
@@ -140,8 +146,8 @@ const pass = (s) => {
     await text('保存编排')
     await closed()
     assert.equal(
-      (await tableData('default')).rows[0].values[
-        (await tableData('default')).table.columns.find(
+      (await tableData(primaryTableId)).rows[0].values[
+        (await tableData(primaryTableId)).table.columns.find(
           (c) => c.name === '已验证',
         ).id
       ],
@@ -431,7 +437,7 @@ const pass = (s) => {
       !(await api('/api/account-tables')).tables.some((t) => t.id === tableId),
     )
     assert(
-      (await tableData('default')).rows.some(
+      (await tableData(primaryTableId)).rows.some(
         (r) => r.values.label === '原有账号',
       ),
     )
@@ -459,8 +465,8 @@ const pass = (s) => {
     }
     pass('Subscription and blank templates create usable independent tables')
 
-    const legacyData = await tableData('default')
-    await api('/api/account-tables/default', 'PUT', {
+    const legacyData = await tableData(primaryTableId)
+    await api(`/api/account-tables/${primaryTableId}`, 'PUT', {
       ...legacyData.table,
       columns: legacyData.table.columns.map((column) =>
         column.id === 'username' ? { ...column, type: 'password' } : column,
@@ -487,7 +493,7 @@ const pass = (s) => {
       ['password', 'legacy-browser-secret'],
     ]) {
       const revealed = await api(
-        `/api/account-tables/default/rows/${legacyAccount.id}/reveal`,
+        `/api/account-tables/${primaryTableId}/rows/${legacyAccount.id}/reveal`,
         'POST',
         { columnId },
       )
@@ -495,7 +501,7 @@ const pass = (s) => {
     }
     await page.reload({ waitUntil: 'networkidle0' })
     await page.waitForSelector('[aria-label="编辑 名称：原有账号"]')
-    const savedLegacy = (await tableData('default')).rows.find(
+    const savedLegacy = (await tableData(primaryTableId)).rows.find(
       (row) => row.id === legacyAccount.id,
     )
     assert.equal(savedLegacy.values.notes, updatedNotes)
@@ -508,6 +514,122 @@ const pass = (s) => {
     assert(!(await page.content()).includes('legacy-browser-secret'))
     pass(
       'Legacy form edits preserve retyped passwords and redact them after reload',
+    )
+    const firstSnapshot = await tableData(primaryTableId)
+    await text('新建项目')
+    await fill('#project-name', '独立项目乙')
+    await text('保存项目')
+    await closed()
+    await page.waitForFunction(() =>
+      document
+        .querySelector('[aria-labelledby="account-project-label"]')
+        ?.textContent.includes('独立项目乙'),
+    )
+    const secondProjectId = new URL(page.url()).searchParams.get('project')
+    const secondTableId = `project:${secondProjectId}`
+    await page.waitForSelector('[aria-label="配置 名称"]')
+    assert.equal((await tableData(secondTableId)).table.columns.length, 6)
+    assert.equal((await tableData(secondTableId)).rows.length, 0)
+    await click('[aria-label="编排列"]')
+    assert(
+      (await page.$eval('[role=dialog]', (e) => e.textContent)).includes(
+        '独立项目乙',
+      ),
+    )
+    await fill('#column-name', '乙项目名称')
+    await text('保存编排')
+    await closed()
+    await page.waitForSelector('[aria-label="配置 乙项目名称"]')
+    const secondTable = (await tableData(secondTableId)).table
+    const secondRow = await api(
+      `/api/account-tables/${secondTableId}/rows`,
+      'POST',
+      {
+        tableRevision: secondTable.revision,
+        values: {
+          label: '乙的记录',
+          username: 'beta-account',
+          password: 'beta-secret',
+        },
+      },
+    )
+    await page.reload({ waitUntil: 'networkidle0' })
+    await page.waitForSelector('[aria-label="编辑 乙项目名称：乙的记录"]')
+    await click('[aria-labelledby="account-project-label"]')
+    await text('浏览器回归', '[role=option]')
+    await page.waitForSelector('[aria-label="编辑 名称：原有账号"]')
+    assert(!(await page.$('[aria-label="配置 乙项目名称"]')))
+    assert.deepEqual(await tableData(primaryTableId), firstSnapshot)
+    assert(!(await page.content()).includes('beta-account'))
+    await click('[aria-labelledby="account-project-label"]')
+    await text('独立项目乙', '[role=option]')
+    await page.waitForSelector('[aria-label="编辑 乙项目名称：乙的记录"]')
+    await page.reload({ waitUntil: 'networkidle0' })
+    await page.waitForSelector('[aria-label="编辑 乙项目名称：乙的记录"]')
+    assert.equal(
+      new URL(page.url()).searchParams.get('project'),
+      secondProjectId,
+    )
+    assert.deepEqual(await tableData(primaryTableId), firstSnapshot)
+    await page.screenshot({
+      path: output + '/project-independent-desktop.png',
+      fullPage: true,
+    })
+    await page.setViewport({ width: 390, height: 844 })
+    await click('[aria-labelledby="account-project-label"]')
+    await text('浏览器回归', '[role=option]')
+    await page.waitForSelector('[aria-label="编辑 名称：原有账号"]')
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+    await page.screenshot({
+      path: output + '/project-independent-mobile.png',
+      fullPage: true,
+    })
+    pass(
+      'Projects retain independent columns and rows across switching, reload and mobile navigation',
+    )
+    // A custom table created within a project must retain its scope after navigation.
+    await page.setViewport({ width: 1440, height: 1000 })
+    await text('新建表格')
+    await text('空白表格')
+    await fill('#table-name', '甲专用表')
+    await text('创建表格')
+    await closed()
+    await page.waitForFunction(() =>
+      new URL(location.href).searchParams.has('table'),
+    )
+    const scopedId = new URL(page.url()).searchParams.get('table')
+    const scoped = await tableData(scopedId)
+    assert.equal(scoped.table.projectId, project.id)
+    await click('[aria-labelledby="account-project-label"]')
+    await text('独立项目乙', '[role=option]')
+    await page.waitForSelector('[aria-label="编辑 乙项目名称：乙的记录"]')
+    assert(
+      !(await page.$(
+        '[role=tab][data-state=active][value="' + scopedId + '"]',
+      )),
+    )
+    assert(
+      !(
+        await page.$$eval('[role=tab]', (tabs) =>
+          tabs.map((t) => t.textContent),
+        )
+      ).some((name) => name.includes('甲专用表')),
+    )
+    await api(`/api/account-tables/${scopedId}`, 'DELETE', {
+      revision: scoped.table.revision,
+    })
+    await api(
+      `/api/account-tables/${secondTableId}/rows/${secondRow.id}`,
+      'DELETE',
+      { revision: secondRow.revision },
+    )
+    await api(`/api/projects/${secondProjectId}`, 'DELETE')
+    pass(
+      'New custom tables belong to the selected project and are hidden in other projects',
     )
     assert.deepEqual(report.errors, [])
   } catch (e) {

@@ -146,6 +146,8 @@ func (s *Server) listProjects(c *gin.Context) {
 	}
 }
 func (s *Server) saveProject(c *gin.Context) {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
 	var input struct {
 		Name      string `json:"name"`
 		Directory string `json:"directory"`
@@ -192,7 +194,20 @@ func (s *Server) saveProject(c *gin.Context) {
 	p.Name = input.Name
 	p.Directory = input.Directory
 	p.Notes = input.Notes
-	if !workspaceError(c, s.saveWorkspace(c.Request.Context(), "project", p.ID, p)) {
+	record, err := s.encodeWorkspace("project", p.ID, p)
+	if workspaceError(c, err) {
+		return
+	}
+	records := []store.WorkspaceRecord{record}
+	if c.Param("id") == "" {
+		table := projectAccountTable(p, defaultAccountTable())
+		record, err = s.encodeWorkspace("account-table", table.ID, table)
+		if workspaceError(c, err) {
+			return
+		}
+		records = append(records, record)
+	}
+	if !workspaceError(c, s.store.SaveWorkspaceRecords(c.Request.Context(), records)) {
 		c.JSON(200, p)
 	}
 }
@@ -209,7 +224,11 @@ func (s *Server) deleteProject(c *gin.Context) {
 		return
 	}
 	projectColumns := map[string][]string{defaultAccountTableID: {"projectId"}}
+	ownedTables := map[string]bool{}
 	for _, table := range tables {
+		if table.ProjectID == id {
+			ownedTables[table.ID] = true
+		}
 		projectColumns[table.ID] = nil
 		for _, col := range table.Columns {
 			if col.Type == "project" {
@@ -222,7 +241,7 @@ func (s *Server) deleteProject(c *gin.Context) {
 		}
 	}
 	for _, a := range accounts {
-		if a.ProjectID == id {
+		if a.ProjectID == id || ownedTables[tableID(a)] {
 			writeError(c, 409, "请先移走或删除此项目下的账号")
 			return
 		}
@@ -244,7 +263,15 @@ func (s *Server) deleteProject(c *gin.Context) {
 			return
 		}
 	}
-	if !workspaceError(c, s.store.DeleteWorkspaceRecord(c.Request.Context(), "project", id)) {
+	var project workspaceProject
+	if workspaceError(c, s.readWorkspace(c.Request.Context(), "project", id, &project)) {
+		return
+	}
+	records := []store.WorkspaceRecord{{Kind: "project", ID: id}}
+	for tableID := range ownedTables {
+		records = append(records, store.WorkspaceRecord{Kind: "account-table", ID: tableID})
+	}
+	if !workspaceError(c, s.store.DeleteWorkspaceRecords(c.Request.Context(), records)) {
 		c.Status(204)
 	}
 }

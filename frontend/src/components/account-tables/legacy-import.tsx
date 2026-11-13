@@ -44,9 +44,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 export function AccountImport({
   projects,
+  projectId = '',
   onClose,
 }: {
   projects: Project[]
+  projectId?: string
   onClose: () => void
 }) {
   const client = useQueryClient()
@@ -55,7 +57,7 @@ export function AccountImport({
     format: 'csv',
     content: '',
     commit: false,
-    projectId: '',
+    projectId,
     skipDuplicates: true,
   })
   const [preview, setPreview] = useState<ImportResult>()
@@ -75,6 +77,7 @@ export function AccountImport({
         await Promise.all([
           client.invalidateQueries({ queryKey: ['accounts'] }),
           client.invalidateQueries({ queryKey: ['account-rows'] }),
+          client.invalidateQueries({ queryKey: ['account-tables'] }),
           client.invalidateQueries({ queryKey: ['projects'] }),
         ])
         toast.success(

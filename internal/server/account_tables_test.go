@@ -43,18 +43,18 @@ func TestAccountTablesLegacyCompatibilityAndEncryption(t *testing.T) {
 		Table accountTable `json:"table"`
 		Rows  []accountRow `json:"rows"`
 	}
-	raw := tableRequest(t, e, "GET", "/api/account-tables/default/rows", nil, 200, &data)
+	raw := tableRequest(t, e, "GET", "/api/account-tables/project:legacy-project/rows", nil, 200, &data)
 	if len(data.Rows) != 1 || data.Rows[0].ID != original.ID || data.Rows[0].Values["username"] != "legacy" || !data.Rows[0].Secrets["password"] || strings.Contains(raw, "legacy-secret") {
 		t.Fatal("legacy rows not adapted/redacted")
 	}
 	data.Table.Columns = append(data.Table.Columns, accountColumn{ID: "enabled", Name: "启用", Type: "switch", Width: 140, Default: true})
 	data.Table.Columns[0].Name = "平台"
-	tableRequest(t, e, "PUT", "/api/account-tables/default", data.Table, 200, &data.Table)
-	tableRequest(t, e, "GET", "/api/account-tables/default/rows", nil, 200, &data)
+	tableRequest(t, e, "PUT", "/api/account-tables/project:legacy-project", data.Table, 200, &data.Table)
+	tableRequest(t, e, "GET", "/api/account-tables/project:legacy-project/rows", nil, 200, &data)
 	if data.Rows[0].Values["enabled"] != true || data.Rows[0].ID != original.ID {
 		t.Fatal("schema evolution lost legacy row/default")
 	}
-	raw = tableRequest(t, e, "POST", "/api/account-tables/default/rows/"+original.ID+"/reveal", map[string]any{"columnId": "password"}, 200, nil)
+	raw = tableRequest(t, e, "POST", "/api/account-tables/project:legacy-project/rows/"+original.ID+"/reveal", map[string]any{"columnId": "password"}, 200, nil)
 	if !strings.Contains(raw, "legacy-secret") {
 		t.Fatal("schema edit lost password")
 	}
@@ -71,18 +71,18 @@ func TestAccountTablesLegacyCompatibilityAndEncryption(t *testing.T) {
 			data.Table.Columns[i].Type = "password"
 		}
 	}
-	tableRequest(t, e, "PUT", "/api/account-tables/default", data.Table, 200, &data.Table)
+	tableRequest(t, e, "PUT", "/api/account-tables/project:legacy-project", data.Table, 200, &data.Table)
 	raw = tableRequest(t, e, "GET", "/api/accounts", nil, 200, nil)
 	if strings.Contains(raw, `"username":"legacy"`) || strings.Contains(raw, "legacy-secret") || strings.Contains(raw, `"values"`) {
 		t.Fatal("legacy API disclosed a custom secret")
 	}
 	// Saving another field through an old form must not clear a retyped secret.
 	tableRequest(t, e, "PUT", "/api/accounts/"+original.ID, map[string]any{"projectId": "legacy-project", "label": "更新名称", "username": "", "notes": "更新备注", "url": ""}, 200, nil)
-	raw = tableRequest(t, e, "POST", "/api/account-tables/default/rows/"+original.ID+"/reveal", map[string]any{"columnId": "username"}, 200, nil)
+	raw = tableRequest(t, e, "POST", "/api/account-tables/project:legacy-project/rows/"+original.ID+"/reveal", map[string]any{"columnId": "username"}, 200, nil)
 	if !strings.Contains(raw, `"value":"legacy"`) {
 		t.Fatal("legacy edit cleared a retyped password")
 	}
-	tableRequest(t, e, "GET", "/api/account-tables/default/rows", nil, 200, &data)
+	tableRequest(t, e, "GET", "/api/account-tables/project:legacy-project/rows", nil, 200, &data)
 	if data.Rows[0].Values["label"] != "更新名称" || data.Rows[0].Values["notes"] != "更新备注" {
 		t.Fatal("legacy edit did not update compatible fields")
 	}

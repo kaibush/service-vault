@@ -24,9 +24,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 export function ProjectEditor({
   project,
   onClose,
+  onSaved,
 }: {
   project?: Project
   onClose: () => void
+  onSaved?: (project: Project) => void
 }) {
   const isAdmin = useCurrentUser().role === 'admin'
   const client = useQueryClient()
@@ -48,8 +50,16 @@ export function ProjectEditor({
     setPending(true)
     setError('')
     try {
-      await workspaceApi.saveProject(project?.id, { name, directory, notes })
-      await client.invalidateQueries({ queryKey: ['projects'] })
+      const saved = await workspaceApi.saveProject(project?.id, {
+        name,
+        directory,
+        notes,
+      })
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['projects'] }),
+        client.invalidateQueries({ queryKey: ['account-tables'] }),
+      ])
+      onSaved?.(saved)
       onClose()
     } catch (e) {
       setError((e as Error).message)

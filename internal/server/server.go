@@ -94,6 +94,10 @@ func New(cfg config.Config) (*Server, error) {
 		workRuns:     make(map[string]context.CancelFunc),
 		workProjects: make(map[string]string),
 	}
+	if err = server.initProjectAccountTables(context.Background()); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("initialize project account tables: %w", err)
+	}
 	if err = server.recoverWorkspace(); err != nil {
 		database.Close()
 		return nil, err

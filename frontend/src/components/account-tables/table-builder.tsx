@@ -62,6 +62,7 @@ export function TableBuilder({
   initialColumn,
   addColumn = false,
   projects,
+  projectId = table?.projectId ?? '',
   onClose,
   onSave,
 }: {
@@ -69,6 +70,7 @@ export function TableBuilder({
   initialColumn?: string
   addColumn?: boolean
   projects: Project[]
+  projectId?: string
   onClose: () => void
   onSave: (value: TableInput) => Promise<void>
 }) {
@@ -82,12 +84,14 @@ export function TableBuilder({
             ...(addColumn ? [newColumn()] : []),
           ],
           revision: table.revision,
+          projectId: table.projectId,
         }
       : {
           name: '',
           description: '',
           columns: tableTemplate('accounts'),
           revision: 0,
+          projectId,
         },
   )
   const [selected, setSelected] = useState(
@@ -152,7 +156,10 @@ export function TableBuilder({
         <DialogHeader className="p-6 pb-4">
           <DialogTitle>{table ? '编排表格' : '新建表格'}</DialogTitle>
           <DialogDescription>
-            表格由你定义。拖动排列字段，设置每一列的组件和填写规则。
+            {projectId
+              ? `「${projects.find((p) => p.id === projectId)?.name ?? '当前项目'}」的独立列配置。`
+              : '未分配项目的表格配置。'}
+            拖动排列字段，设置列类型和填写规则，修改只影响当前表格。
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pb-6">

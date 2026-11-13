@@ -25,6 +25,7 @@ export type AccountColumn = {
   default?: CellValue
 }
 export type AccountTable = Meta & {
+  projectId: string
   name: string
   description: string
   columns: AccountColumn[]
@@ -32,7 +33,7 @@ export type AccountTable = Meta & {
 }
 export type TableInput = Pick<
   AccountTable,
-  'name' | 'description' | 'columns' | 'revision'
+  'name' | 'description' | 'columns' | 'revision' | 'projectId'
 >
 export type AccountRow = Meta & {
   revision: number
@@ -41,6 +42,10 @@ export type AccountRow = Meta & {
 }
 export type TableData = { table: AccountTable; rows: AccountRow[] }
 const path = (id: string) => `/api/account-tables/${encodeURIComponent(id)}`
+export const projectTableId = (projectId: string) =>
+  projectId ? `project:${projectId}` : 'default'
+export const isPrimaryTable = (id: string) =>
+  id === 'default' || id.startsWith('project:')
 export const accountTablesApi = {
   list: () => request<{ tables: AccountTable[] }>('/api/account-tables'),
   rows: (id: string) => request<TableData>(`${path(id)}/rows`),

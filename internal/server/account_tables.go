@@ -34,6 +34,7 @@ type accountTable struct {
 	Description string          `json:"description"`
 	Columns     []accountColumn `json:"columns"`
 	Revision    int             `json:"revision"`
+	ProjectID   string          `json:"projectId"`
 }
 type accountRow struct {
 	workspaceMeta
@@ -43,9 +44,8 @@ type accountRow struct {
 }
 
 func defaultAccountTable() accountTable {
-	return accountTable{workspaceMeta: workspaceMeta{ID: defaultAccountTableID}, Name: "账号总表", Description: "原有账号已在这里，按你的需要添加和编排列。", Columns: []accountColumn{
+	return accountTable{workspaceMeta: workspaceMeta{ID: defaultAccountTableID}, Name: "未分配项目", Description: "选择项目后，可单独设置该项目的列和编排。", Columns: []accountColumn{
 		{ID: "label", Name: "名称", Type: "text", Width: 200},
-		{ID: "projectId", Name: "项目", Type: "project", Width: 160},
 		{ID: "username", Name: "账号", Type: "text", Width: 220},
 		{ID: "password", Name: "密码", Type: "password", Width: 200},
 		{ID: "url", Name: "登录网址", Type: "url", Width: 220},
@@ -59,17 +59,26 @@ func (s *Server) accountTable(ctx context.Context, id string) (accountTable, err
 	if isNotFound(err) && id == defaultAccountTableID {
 		return defaultAccountTable(), nil
 	}
+	if isNotFound(err) && strings.HasPrefix(id, projectAccountTablePrefix) {
+		var project workspaceProject
+		if err = s.readWorkspace(ctx, "project", strings.TrimPrefix(id, projectAccountTablePrefix), &project); err == nil {
+			return projectAccountTable(project, defaultAccountTable()), nil
+		}
+	}
 	return table, err
 }
 func tableID(a workspaceAccount) string {
-	if a.TableID == "" {
+	if a.TableID == "" || a.TableID == defaultAccountTableID {
+		if a.ProjectID != "" {
+			return projectAccountTableID(a.ProjectID)
+		}
 		return defaultAccountTableID
 	}
 	return a.TableID
 }
 func rawAccountValues(a workspaceAccount) map[string]any {
 	values := map[string]any{}
-	if tableID(a) == defaultAccountTableID {
+	if isPrimaryAccountTable(tableID(a)) {
 		values = map[string]any{"label": a.Label, "projectId": a.ProjectID, "username": a.Username, "password": a.Password, "url": a.URL, "notes": a.Notes, "createdAt": time.Unix(a.CreatedAt, 0).UTC().Format("2006-01-02T15:04:05")}
 	}
 	for k, v := range a.Values {
@@ -98,10 +107,10 @@ func setAccountValues(a *workspaceAccount, t accountTable, values map[string]any
 	a.Label = ""
 	a.Username = ""
 	a.Password = ""
-	a.ProjectID = ""
+	a.ProjectID = t.ProjectID
 	a.Notes = ""
 	a.URL = ""
-	if t.ID != defaultAccountTableID {
+	if !isPrimaryAccountTable(t.ID) {
 		return
 	}
 	types := map[string]string{}
@@ -118,7 +127,6 @@ func setAccountValues(a *workspaceAccount, t accountTable, values map[string]any
 	a.Label = get("label", "text")
 	a.Username = get("username", "text")
 	a.Password = get("password", "password")
-	a.ProjectID = get("projectId", "project")
 	a.Notes = get("notes", "textarea")
 	a.URL = get("url", "url")
 }
@@ -137,6 +145,19 @@ func (s *Server) listAccountTables(c *gin.Context) {
 	}
 	if !found {
 		tables = append([]accountTable{defaultAccountTable()}, tables...)
+	}
+	projects, e := workspaceList[workspaceProject](s, c.Request.Context(), "project")
+	if workspaceError(c, e) {
+		return
+	}
+	known := map[string]bool{}
+	for _, table := range tables {
+		known[table.ID] = true
+	}
+	for _, project := range projects {
+		if !known[projectAccountTableID(project.ID)] {
+			tables = append(tables, projectAccountTable(project, defaultAccountTable()))
+		}
 	}
 	c.JSON(200, gin.H{"tables": tables})
 }
@@ -330,7 +351,13 @@ func (s *Server) saveAccountTable(c *gin.Context) {
 			return
 		}
 	}
-	table := accountTable{workspaceMeta: newWorkspaceMeta()}
+	table := accountTable{workspaceMeta: newWorkspaceMeta(), ProjectID: input.ProjectID}
+	if table.ProjectID != "" {
+		var project workspaceProject
+		if workspaceError(c, s.readWorkspace(ctx, "project", table.ProjectID, &project)) {
+			return
+		}
+	}
 	records := []store.WorkspaceRecord{}
 	if id := c.Param("id"); id != "" {
 		var e error
@@ -340,6 +367,10 @@ func (s *Server) saveAccountTable(c *gin.Context) {
 		}
 		if table.Revision != input.Revision {
 			writeError(c, 409, "表格已被更新，请重新打开编排面板后重试")
+			return
+		}
+		if table.ProjectID != input.ProjectID {
+			writeError(c, 400, "表格所属项目不能更改，请在目标项目新建表格")
 			return
 		}
 		accounts, e := workspaceList[workspaceAccount](s, ctx, "account")
@@ -470,7 +501,7 @@ func (s *Server) saveAccountRow(c *gin.Context) {
 	} else {
 		for _, col := range table.Columns {
 			values[col.ID] = col.Default
-			if table.ID == defaultAccountTableID && col.ID == "createdAt" && col.Type == "datetime" && col.Default == nil {
+			if isPrimaryAccountTable(table.ID) && col.ID == "createdAt" && col.Type == "datetime" && col.Default == nil {
 				values[col.ID] = time.Now().UTC().Format("2006-01-02T15:04:05")
 			}
 		}
@@ -583,8 +614,8 @@ func (s *Server) deleteAccountRow(c *gin.Context) {
 	}
 }
 func (s *Server) deleteAccountTable(c *gin.Context) {
-	if c.Param("id") == defaultAccountTableID {
-		writeError(c, 400, "账号总表用于兼容原有账号，可以修改列或删除记录，但不能删除此表")
+	if isPrimaryAccountTable(c.Param("id")) {
+		writeError(c, 400, "项目基础表可以修改列或删除记录，但不能单独删除此表")
 		return
 	}
 	var input struct {
@@ -620,12 +651,16 @@ func (s *Server) deleteAccountTable(c *gin.Context) {
 	}
 }
 
-// The original CSV/JSON API continues to feed the configurable default table.
+// The original CSV/JSON API uses the destination project's independent schema.
 func (s *Server) prepareLegacyAccount(ctx context.Context, a *workspaceAccount) error {
-	table, e := s.accountTable(ctx, defaultAccountTableID)
+	table, e := s.accountTable(ctx, projectAccountTableID(a.ProjectID))
 	if e != nil {
 		return e
 	}
+	return prepareLegacyAccountWithTable(a, table)
+}
+
+func prepareLegacyAccountWithTable(a *workspaceAccount, table accountTable) error {
 	original := a.Values
 	a.Values = nil
 	raw := rawAccountValues(*a)

@@ -22,6 +22,8 @@ import { toast } from 'sonner'
 import { workspaceApi, type Project } from '@/lib/workspace-api'
 import {
   accountTablesApi,
+  projectTableId,
+  isPrimaryTable,
   type AccountRow,
   type CellValue,
   type TableData,
@@ -63,6 +65,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/empty-state'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { TableBuilder } from '@/components/account-tables/table-builder'
+import { ProjectEditor } from '@/components/project-editor'
 import { RecordEditor } from '@/components/account-tables/record-editor'
 import { AccountCell } from '@/components/account-tables/account-cell'
 import { AccountImport } from '@/components/account-tables/legacy-import'
@@ -71,7 +74,6 @@ import { cellText, fieldTypes } from '@/components/account-tables/fields'
 export function AccountsPage() {
   const client = useQueryClient()
   const [params, setParams] = useSearchParams()
-  const selected = params.get('table') || 'default'
   const tables = useQuery({
     queryKey: ['account-tables'],
     queryFn: accountTablesApi.list,
@@ -81,33 +83,107 @@ export function AccountsPage() {
     queryFn: workspaceApi.projects,
   })
   const [creating, setCreating] = useState(false)
+  const [creatingProject, setCreatingProject] = useState(false)
+  const allTables = tables.data?.tables ?? []
+  const requestedProject = params.get('project')
+  const projectId =
+    requestedProject === 'none' || requestedProject === 'all'
+      ? ''
+      : (requestedProject ??
+        allTables.find((t) => t.id === params.get('table'))?.projectId ??
+        projects.data?.projects[0]?.id ??
+        '')
+  const primaryId = projectTableId(projectId)
+  const selected = params.get('table') || primaryId
+  const projectName = projects.data?.projects.find(
+    (p) => p.id === projectId,
+  )?.name
+  const validProject = !projectId || !!projectName
+  const selectProject = (id: string) => setParams({ project: id || 'none' })
   const select = (id: string) =>
-    setParams(id === 'default' ? {} : { table: id })
-  const items = tables.data?.tables ?? []
+    setParams({
+      project: projectId || 'none',
+      ...(id === primaryId ? {} : { table: id }),
+    })
+  const items = allTables.filter((t) => (t.projectId || '') === projectId)
   return (
     <div className="page-shell flex min-w-0 flex-col gap-5">
       <div className="page-header">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="page-title">账号与密码</h1>
-            <Badge variant="secondary">自定义表格</Badge>
+            <Badge variant="secondary">按项目独立编排</Badge>
           </div>
           <p className="page-description">
-            从一张表开始，让字段和组件跟着你的需求生长。
+            每个项目单独设置列、字段类型和顺序，项目之间互不影响。
           </p>
         </div>
-        <Button onClick={() => setCreating(true)}>
-          <Plus data-icon="inline-start" />
-          新建表格
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setCreatingProject(true)}>
+            <Plus data-icon="inline-start" />
+            新建项目
+          </Button>
+          <Button
+            disabled={!validProject || tables.isPending || projects.isPending}
+            onClick={() => setCreating(true)}
+          >
+            <Plus data-icon="inline-start" />
+            新建表格
+          </Button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-medium" id="account-project-label">
+          当前项目
+        </span>
+        <Select
+          value={projectId || 'none'}
+          onValueChange={(id) => selectProject(id === 'none' ? '' : id)}
+        >
+          <SelectTrigger
+            aria-labelledby="account-project-label"
+            className="w-56 max-w-full"
+          >
+            <SelectValue placeholder="选择项目" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {projects.data?.projects.map((project) => (
+                <SelectItem key={project.id} value={project.id}>
+                  {project.name}
+                </SelectItem>
+              ))}
+              <SelectItem value="none">未分配项目</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/projects">管理项目</Link>
         </Button>
       </div>
-      {tables.isPending ? (
+      {tables.isPending || projects.isPending ? (
         <Skeleton className="h-80" />
-      ) : tables.isError ? (
+      ) : tables.isError || projects.isError ? (
         <EmptyState
           title="无法读取表格"
-          description={tables.error.message}
-          action={<Button onClick={() => void tables.refetch()}>重试</Button>}
+          description={
+            tables.error?.message ?? projects.error?.message ?? '请重试'
+          }
+          action={
+            <Button
+              onClick={() => {
+                void tables.refetch()
+                void projects.refetch()
+              }}
+            >
+              重试
+            </Button>
+          }
+        />
+      ) : !validProject ? (
+        <EmptyState
+          title="项目已不存在"
+          description="请选择其他项目，或新建一个项目。"
         />
       ) : (
         <Tabs value={selected} onValueChange={select} className="min-w-0 gap-4">
@@ -116,9 +192,9 @@ export function AccountsPage() {
               <TabsList variant="line" aria-label="账号表格">
                 {[...items]
                   .sort((a, b) =>
-                    a.id === 'default'
+                    a.id === primaryId
                       ? -1
-                      : b.id === 'default'
+                      : b.id === primaryId
                         ? 1
                         : a.createdAt - b.createdAt,
                   )
@@ -141,24 +217,17 @@ export function AccountsPage() {
                 key={selected}
                 id={selected}
                 projects={projects.data?.projects ?? []}
-                projectFilter={params.get('project') || 'all'}
-                onProjectFilter={(v) =>
-                  setParams((old) => {
-                    const next = new URLSearchParams(old)
-                    if (v === 'all') next.delete('project')
-                    else next.set('project', v)
-                    return next
-                  })
-                }
-                onDeleted={() => select('default')}
+                onDeleted={() => select(primaryId)}
               />
             </TabsContent>
           ) : (
             <EmptyState
               title="表格已不存在"
-              description="请选择其他表格或新建一张表。"
+              description="请选择当前项目的其他表格或新建一张表。"
               action={
-                <Button onClick={() => select('default')}>返回账号总表</Button>
+                <Button onClick={() => select(primaryId)}>
+                  返回项目账号表
+                </Button>
               }
             />
           )}
@@ -166,6 +235,8 @@ export function AccountsPage() {
       )}
       {creating && (
         <TableBuilder
+          key={projectId}
+          projectId={projectId}
           projects={projects.data?.projects ?? []}
           onClose={() => setCreating(false)}
           onSave={async (input) => {
@@ -176,20 +247,22 @@ export function AccountsPage() {
           }}
         />
       )}
+      {creatingProject && (
+        <ProjectEditor
+          onClose={() => setCreatingProject(false)}
+          onSaved={(project) => selectProject(project.id)}
+        />
+      )}
     </div>
   )
 }
 function AccountTableView({
   id,
   projects,
-  projectFilter,
-  onProjectFilter,
   onDeleted,
 }: {
   id: string
   projects: Project[]
-  projectFilter: string
-  onProjectFilter: (id: string) => void
   onDeleted: () => void
 }) {
   const client = useQueryClient()
@@ -212,7 +285,6 @@ function AccountTableView({
   const [saved, setSaved] = useState(false)
   const table = query.data?.table
   const columns = table?.columns ?? []
-  const projectColumns = columns.filter((c) => c.type === 'project')
   const items = useMemo(() => {
     if (!query.data) return []
     const columns = query.data.table.columns.filter(
@@ -221,17 +293,12 @@ function AccountTableView({
     const needle = search.toLocaleLowerCase()
     const result = query.data.rows.filter(
       (row) =>
-        (projectFilter === 'all' ||
-          !columns.some((c) => c.type === 'project') ||
-          columns.some(
-            (c) => c.type === 'project' && row.values[c.id] === projectFilter,
-          )) &&
-        (!needle ||
-          columns.some((c) =>
-            cellText(row.values[c.id], c, projects)
-              .toLocaleLowerCase()
-              .includes(needle),
-          )),
+        !needle ||
+        columns.some((c) =>
+          cellText(row.values[c.id], c, projects)
+            .toLocaleLowerCase()
+            .includes(needle),
+        ),
     )
     const col = columns.find((c) => c.id === sort?.id)
     if (col && sort)
@@ -251,7 +318,7 @@ function AccountTableView({
         return sort.direction === 'asc' ? value : -value
       })
     return result
-  }, [query.data, search, sort, projectFilter, projects])
+  }, [query.data, search, sort, projects])
   const pages = Math.max(1, Math.ceil(items.length / 50))
   const current = Math.min(page, pages)
   const visible = columns.filter((c) => !c.hidden)
@@ -342,7 +409,7 @@ function AccountTableView({
                   <Pencil />
                   表格设置
                 </DropdownMenuItem>
-                {id === 'default' && (
+                {isPrimaryTable(id) && (
                   <DropdownMenuItem onSelect={() => setImporting(true)}>
                     <Upload />
                     导入 CSV / JSON
@@ -351,7 +418,7 @@ function AccountTableView({
                 <DropdownMenuItem asChild>
                   <Link to="/projects">管理项目</Link>
                 </DropdownMenuItem>
-                {id !== 'default' && (
+                {!isPrimaryTable(id) && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -382,29 +449,6 @@ function AccountTableView({
               }}
             />
           </InputGroup>
-          {!!projectColumns.length && (
-            <Select
-              value={projectFilter}
-              onValueChange={(v) => {
-                onProjectFilter(v)
-                setPage(1)
-              }}
-            >
-              <SelectTrigger aria-label="筛选项目" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">全部项目</SelectItem>
-                  {projects.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">
@@ -605,23 +649,18 @@ function AccountTableView({
         {!items.length && (
           <EmptyState
             icon={<Table2 />}
-            title={
-              search || projectFilter !== 'all'
-                ? '没有匹配的记录'
-                : '这张表，等你来填写'
-            }
+            title={search ? '没有匹配的记录' : '这张表，等你来填写'}
             description={
-              search || projectFilter !== 'all'
-                ? '试试其他关键词或取消项目筛选。'
+              search
+                ? '试试其他关键词或清除搜索。'
                 : '先编排列，定义你需要的信息；再添加第一条记录。'
             }
             action={
-              search || projectFilter !== 'all' ? (
+              search ? (
                 <Button
                   variant="outline"
                   onClick={() => {
                     setSearch('')
-                    onProjectFilter('all')
                   }}
                 >
                   清除筛选
@@ -706,6 +745,7 @@ function AccountTableView({
       )}
       {importing && (
         <AccountImport
+          projectId={table.projectId}
           projects={projects}
           onClose={() => setImporting(false)}
         />
