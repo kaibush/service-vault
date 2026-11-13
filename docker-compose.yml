@@ -1,9 +1,6 @@
 services:
   service-vault:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: service-vault:latest
+    image: ${VAULT_IMAGE:-ghcr.io/kaibush/service-vault:latest}
     container_name: service-vault
     restart: unless-stopped
     env_file:

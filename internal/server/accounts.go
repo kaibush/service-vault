@@ -17,6 +17,12 @@ import (
 )
 
 func (s *Server) listAccounts(c *gin.Context) {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
+	table, e := s.accountTable(c.Request.Context(), defaultAccountTableID)
+	if workspaceError(c, e) {
+		return
+	}
 	items, e := workspaceList[workspaceAccount](s, c.Request.Context(), "account")
 	if workspaceError(c, e) {
 		return
@@ -24,6 +30,10 @@ func (s *Server) listAccounts(c *gin.Context) {
 	result := []workspaceAccount{}
 	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
 	for _, item := range items {
+		if tableID(item) != defaultAccountTableID {
+			continue
+		}
+		setAccountValues(&item, table, rawAccountValues(item))
 		if p := c.Query("projectId"); p != "" && item.ProjectID != p {
 			continue
 		}
@@ -64,6 +74,8 @@ func validateAccount(a workspaceAccount) error {
 	return nil
 }
 func (s *Server) saveAccount(c *gin.Context) {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
 	var input accountInput
 	if readJSON(c, &input) != nil {
 		writeError(c, 400, "账号格式无效")
@@ -95,17 +107,35 @@ func (s *Server) saveAccount(c *gin.Context) {
 		writeError(c, 400, e.Error())
 		return
 	}
+	if tableID(item) != defaultAccountTableID {
+		writeError(c, 400, "请在所属表格中编辑这条记录")
+		return
+	}
+	if e := s.prepareLegacyAccount(c.Request.Context(), &item); e != nil {
+		writeError(c, 400, e.Error())
+		return
+	}
+	item.Revision++
 	if !workspaceError(c, s.saveWorkspace(c.Request.Context(), "account", item.ID, item)) {
 		c.JSON(200, redactAccount(item))
 	}
 }
 func (s *Server) revealAccount(c *gin.Context) {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
 	var item workspaceAccount
 	if !workspaceError(c, s.readWorkspace(c.Request.Context(), "account", c.Param("id"), &item)) {
+		table, e := s.accountTable(c.Request.Context(), tableID(item))
+		if workspaceError(c, e) {
+			return
+		}
+		setAccountValues(&item, table, rawAccountValues(item))
 		c.JSON(200, gin.H{"username": item.Username, "password": item.Password})
 	}
 }
 func (s *Server) deleteAccount(c *gin.Context) {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
 	if !workspaceError(c, s.store.DeleteWorkspaceRecord(c.Request.Context(), "account", c.Param("id"))) {
 		c.Status(204)
 	}
@@ -278,6 +308,9 @@ func (s *Server) importAccounts(c *gin.Context) {
 	seen := map[string]bool{}
 	key := func(a workspaceAccount) string { return a.ProjectID + "\x00" + a.Label + "\x00" + a.Username }
 	for _, a := range existing {
+		if tableID(a) != defaultAccountTableID {
+			continue
+		}
 		seen[key(a)] = true
 	}
 	records := []store.WorkspaceRecord{}
@@ -317,6 +350,10 @@ func (s *Server) importAccounts(c *gin.Context) {
 			e = validateAccount(item)
 		}
 		if e != nil {
+			issues = append(issues, fmt.Sprintf("第 %d 条：%s", i+1, e.Error()))
+			continue
+		}
+		if e = s.prepareLegacyAccount(c.Request.Context(), &item); e != nil {
 			issues = append(issues, fmt.Sprintf("第 %d 条：%s", i+1, e.Error()))
 			continue
 		}

@@ -41,13 +41,16 @@ type workspaceProvider struct {
 }
 type workspaceAccount struct {
 	workspaceMeta
-	ProjectID          string `json:"projectId"`
-	Label              string `json:"label"`
-	Username           string `json:"username"`
-	Password           string `json:"password,omitempty"`
-	Notes              string `json:"notes"`
-	URL                string `json:"url"`
-	PasswordConfigured bool   `json:"passwordConfigured"`
+	TableID            string         `json:"tableId,omitempty"`
+	Values             map[string]any `json:"values,omitempty"`
+	Revision           int            `json:"revision"`
+	ProjectID          string         `json:"projectId"`
+	Label              string         `json:"label"`
+	Username           string         `json:"username"`
+	Password           string         `json:"password,omitempty"`
+	Notes              string         `json:"notes"`
+	URL                string         `json:"url"`
+	PasswordConfigured bool           `json:"passwordConfigured"`
 }
 
 func newWorkspaceMeta() workspaceMeta {
@@ -130,6 +133,7 @@ func redactProvider(p workspaceProvider) workspaceProvider {
 	return p
 }
 func redactAccount(a workspaceAccount) workspaceAccount {
+	a.Values = nil
 	a.PasswordConfigured = a.Password != ""
 	a.Password = ""
 	return a
@@ -193,15 +197,41 @@ func (s *Server) saveProject(c *gin.Context) {
 	}
 }
 func (s *Server) deleteProject(c *gin.Context) {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
 	id := c.Param("id")
 	accounts, e := workspaceList[workspaceAccount](s, c.Request.Context(), "account")
 	if workspaceError(c, e) {
 		return
 	}
+	tables, e := workspaceList[accountTable](s, c.Request.Context(), "account-table")
+	if workspaceError(c, e) {
+		return
+	}
+	projectColumns := map[string][]string{defaultAccountTableID: {"projectId"}}
+	for _, table := range tables {
+		projectColumns[table.ID] = nil
+		for _, col := range table.Columns {
+			if col.Type == "project" {
+				projectColumns[table.ID] = append(projectColumns[table.ID], col.ID)
+				if col.Default == id {
+					writeError(c, 409, "请先移除表格中的项目默认值")
+					return
+				}
+			}
+		}
+	}
 	for _, a := range accounts {
 		if a.ProjectID == id {
 			writeError(c, 409, "请先移走或删除此项目下的账号")
 			return
+		}
+		values := rawAccountValues(a)
+		for _, colID := range projectColumns[tableID(a)] {
+			if values[colID] == id {
+				writeError(c, 409, "请先移走或删除表格中引用此项目的记录")
+				return
+			}
 		}
 	}
 	sessions, e := workspaceList[workSession](s, c.Request.Context(), "session-summary")

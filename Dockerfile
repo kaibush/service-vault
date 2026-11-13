@@ -1,8 +1,28 @@
-# 本地已经用宿主机的 Go 静态编译好二进制（见 deploy-service-vault.sh），
-# 这里只把它放进最小的 scratch 镜像运行，容器内不再编译，也没有 Go/Node。
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM golang:1.25-bookworm AS backend
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+COPY --from=frontend /src/frontend/dist/ ./internal/webui/dist/
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 go build -buildvcs=false -trimpath \
+    -tags='netgo osusergo sqlite_omit_load_extension' \
+    -ldflags='-s -w -linkmode external -extldflags "-static"' \
+    -o /out/service-vault ./cmd/service-vault
+
+# 运行镜像仅含静态二进制和证书，不包含构建工具。
 FROM scratch
-COPY ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY service-vault /service-vault
+COPY --from=backend /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=backend /out/service-vault /service-vault
 USER 65532:65532
 EXPOSE 8088
 ENV VAULT_ADDRESS=:8088 \

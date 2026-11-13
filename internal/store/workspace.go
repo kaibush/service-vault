@@ -75,6 +75,21 @@ func (s *Store) DeleteWorkspaceRecord(ctx context.Context, kind, id string) erro
 	return err
 }
 
+// DeleteWorkspaceRecords removes a table and its rows as a single transaction.
+func (s *Store) DeleteWorkspaceRecords(ctx context.Context, records []WorkspaceRecord) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, r := range records {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM workspace_records WHERE kind=? AND id=?`, r.Kind, r.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) DeleteWorkspaceSession(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, `DELETE FROM workspace_records WHERE kind IN ('session','session-summary') AND id=?`, id)
 	if err != nil {

@@ -1,0 +1,133 @@
+name: Build and publish image
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: true
+      - name: Test backend
+        run: go test -tags=sqlite_omit_load_extension ./...
+      - name: Vet backend
+        run: go vet ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check frontend
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+
+  image:
+    needs: test
+    if: github.event_name != 'pull_request' && (github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,format=long,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+      - name: Build runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+        run: |
+          docker run -d --name service-vault-ci \
+            --tmpfs /data:uid=65532,gid=65532,mode=0700 \
+            --tmpfs /tmp:mode=1777 \
+            -e VAULT_MASTER_KEY_HEX="$(openssl rand -hex 32)" \
+            -e VAULT_SESSION_SECRET_HEX="$(openssl rand -hex 32)" \
+            -e VAULT_SETUP_TOKEN="$(openssl rand -hex 24)" \
+            -p 127.0.0.1:18088:8088 "$IMAGE"
+          for _ in {1..30}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18088/api/healthz; then
+              docker exec service-vault-ci /service-vault healthcheck
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs service-vault-ci
+          exit 1
+      - name: Remove test container
+        if: always()
+        run: docker rm -f service-vault-ci || true
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish registry tags
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          while IFS= read -r image; do
+            docker push "$image"
+          done <<< "$IMAGE_TAGS"
+      - name: Export image for local deployment
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+        run: |
+          mkdir release
+          docker save "$IMAGE" | gzip -n > release/service-vault-linux-amd64.tar.gz
+          cd release
+          sha256sum service-vault-linux-amd64.tar.gz > SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          release_tag="build-$COMMIT"
+          if [[ "$REF_TYPE" == tag ]]; then
+            release_tag="$REF_NAME"
+          fi
+          if gh release view "$release_tag" >/dev/null 2>&1; then
+            gh release upload "$release_tag" release/* --clobber
+          else
+            gh release create "$release_tag" release/* --target "$COMMIT" \
+              --title "Service Vault $release_tag" --latest \
+              --notes "Image: ghcr.io/$GH_REPO:sha-$COMMIT. Includes a checksummed Linux amd64 image archive for local deployment."
+          fi

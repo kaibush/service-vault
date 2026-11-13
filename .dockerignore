@@ -9,6 +9,10 @@ data
 frontend/node_modules
 frontend/dist
 internal/webui/dist
+/service-vault
+/ca-certificates.crt
+.codex-uploads
+.claude
 **/.DS_Store
 **/__pycache__
 README.md

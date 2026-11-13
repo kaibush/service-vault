@@ -1,38 +1,39 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams, Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
-  Copy,
-  Download,
-  Eye,
-  EyeOff,
-  KeyRound,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  Columns3,
+  GripVertical,
   LoaderCircle,
+  MoreHorizontal,
   Pencil,
   Plus,
   Search,
+  ShieldCheck,
+  Table2,
   Trash2,
   Upload,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { workspaceApi, type Project } from '@/lib/workspace-api'
 import {
-  workspaceApi,
-  type Account,
-  type Project,
-  type ImportInput,
-  type ImportResult,
-} from '@/lib/workspace-api'
-import { formatDate, copyText } from '@/lib/utils'
-import { downloadFile } from '@/lib/preferences'
+  accountTablesApi,
+  type AccountRow,
+  type CellValue,
+  type TableData,
+  type TableInput,
+} from '@/lib/account-tables-api'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
 import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FieldDescription,
-} from '@/components/ui/field'
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '@/components/ui/input-group'
 import {
   Select,
   SelectTrigger,
@@ -49,604 +50,352 @@ import {
   TableBody,
   TableCell,
 } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { PasswordInput } from '@/components/password-input'
 import { EmptyState } from '@/components/empty-state'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { TableBuilder } from '@/components/account-tables/table-builder'
+import { RecordEditor } from '@/components/account-tables/record-editor'
+import { AccountCell } from '@/components/account-tables/account-cell'
+import { AccountImport } from '@/components/account-tables/legacy-import'
+import { cellText, fieldTypes } from '@/components/account-tables/fields'
 
-function ProjectSelect({
-  projects,
-  value,
-  onChange,
-  all = false,
-}: {
-  projects: Project[]
-  value: string
-  onChange: (v: string) => void
-  all?: boolean
-}) {
-  return (
-    <Select value={value || undefined} onValueChange={onChange}>
-      <SelectTrigger aria-label="选择项目">
-        <SelectValue placeholder="选择项目" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {all && <SelectItem value="all">全部项目</SelectItem>}
-          {projects.map((p) => (
-            <SelectItem key={p.id} value={p.id}>
-              {p.name}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-}
 export function AccountsPage() {
   const client = useQueryClient()
   const [params, setParams] = useSearchParams()
-  const project = params.get('project') || 'all'
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [editing, setEditing] = useState<Account | null | undefined>()
-  const [importOpen, setImportOpen] = useState(false)
-  const [remove, setRemove] = useState<Account>()
-  const [deleting, setDeleting] = useState(false)
-  const [visible, setVisible] = useState<Record<string, string>>({})
-  const [revealing, setRevealing] = useState('')
+  const selected = params.get('table') || 'default'
+  const tables = useQuery({
+    queryKey: ['account-tables'],
+    queryFn: accountTablesApi.list,
+  })
   const projects = useQuery({
     queryKey: ['projects'],
     queryFn: workspaceApi.projects,
   })
-  const list = useQuery({
-    queryKey: ['accounts'],
-    queryFn: workspaceApi.accounts,
-  })
-  const items = useMemo(
-    () =>
-      (list.data?.accounts ?? []).filter(
-        (a) =>
-          (project === 'all' || a.projectId === project) &&
-          `${a.label} ${a.username} ${a.notes}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-      ),
-    [list.data, project, search],
-  )
-  const count = Math.max(1, Math.ceil(items.length / 50))
-  const current = Math.min(count, page)
-  const names = new Map(projects.data?.projects.map((p) => [p.id, p.name]))
-  const refresh = () => client.invalidateQueries({ queryKey: ['accounts'] })
-  const reveal = async (a: Account) => {
-    if (a.id in visible) {
-      setVisible((v) => {
-        const next = { ...v }
-        delete next[a.id]
-        return next
-      })
-      return
-    }
-    setRevealing(a.id)
-    try {
-      const r = await workspaceApi.revealAccount(a.id)
-      setVisible((v) => ({ ...v, [a.id]: r.password }))
-    } catch (e) {
-      toast.error((e as Error).message)
-    } finally {
-      setRevealing('')
-    }
-  }
+  const [creating, setCreating] = useState(false)
+  const select = (id: string) =>
+    setParams(id === 'default' ? {} : { table: id })
+  const items = tables.data?.tables ?? []
   return (
-    <div className="page-shell flex flex-col gap-5">
+    <div className="page-shell flex min-w-0 flex-col gap-5">
       <div className="page-header">
-        <div>
-          <h1 className="page-title">账号与密码</h1>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="page-title">账号与密码</h1>
+            <Badge variant="secondary">自定义表格</Badge>
+          </div>
           <p className="page-description">
-            按项目整理账号、独立密码、备注和创建时间。密码加密保存，按需查看。
+            从一张表开始，让字段和组件跟着你的需求生长。
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <Upload />
-            批量导入
-          </Button>
-          <Button
-            disabled={!projects.data?.projects.length}
-            onClick={() => setEditing(null)}
-          >
-            <Plus />
-            新增账号
-          </Button>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-52">
-          <ProjectSelect
-            projects={projects.data?.projects ?? []}
-            value={project}
-            all
-            onChange={(v) => {
-              setParams(v === 'all' ? {} : { project: v })
-              setPage(1)
-              setVisible({})
-            }}
-          />
-        </div>
-        <div className="flex min-w-48 flex-1 items-center gap-2">
-          <Search className="size-4 text-muted-foreground" />
-          <Input
-            aria-label="搜索账号"
-            placeholder="搜索名称、用户名和备注"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
-        <Button asChild variant="outline">
-          <Link to="/projects">管理项目</Link>
+        <Button onClick={() => setCreating(true)}>
+          <Plus data-icon="inline-start" />
+          新建表格
         </Button>
       </div>
-      {list.isLoading ? (
-        <Skeleton className="h-72" />
-      ) : list.isError ? (
+      {tables.isPending ? (
+        <Skeleton className="h-80" />
+      ) : tables.isError ? (
         <EmptyState
-          title="无法读取账号"
-          description={list.error.message}
-          action={<Button onClick={() => list.refetch()}>重试</Button>}
-        />
-      ) : !items.length ? (
-        <EmptyState
-          icon={<KeyRound />}
-          title="还没有匹配的账号"
-          description="先创建项目，再新增账号或导入 CSV / JSON。"
+          title="无法读取表格"
+          description={tables.error.message}
+          action={<Button onClick={() => void tables.refetch()}>重试</Button>}
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>项目 / 名称</TableHead>
-                <TableHead>账号</TableHead>
-                <TableHead>密码</TableHead>
-                <TableHead>备注</TableHead>
-                <TableHead>创建时间</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.slice((current - 1) * 50, current * 50).map((a) => (
-                <TableRow key={a.id}>
-                  <TableCell>
-                    <div className="font-medium">{a.label}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {names.get(a.projectId)}
-                    </div>
-                    {a.url && (
-                      <a
-                        href={a.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs text-primary"
-                      >
-                        打开网址
-                      </a>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      <span className="max-w-52 truncate">
-                        {a.username || '未填写'}
-                      </span>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`复制账号 ${a.label}`}
-                        onClick={() =>
-                          copyText(a.username)
-                            .then(() => toast.success('账号已复制'))
-                            .catch(() => toast.error('复制失败'))
-                        }
-                      >
-                        <Copy />
-                      </Button>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1">
-                      <code className="max-w-52 break-all">
-                        {a.id in visible
-                          ? visible[a.id] || '空密码'
-                          : a.passwordConfigured
-                            ? '••••••••'
-                            : '未设置'}
-                      </code>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`${a.id in visible ? '隐藏' : '查看'}密码 ${a.label}`}
-                        disabled={revealing === a.id}
-                        onClick={() => void reveal(a)}
-                      >
-                        {revealing === a.id ? (
-                          <LoaderCircle className="animate-spin" />
-                        ) : a.id in visible ? (
-                          <EyeOff />
-                        ) : (
-                          <Eye />
-                        )}
-                      </Button>
-                      {a.id in visible && (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`复制密码 ${a.label}`}
-                          onClick={() =>
-                            copyText(visible[a.id])
-                              .then(() => toast.success('密码已复制'))
-                              .catch(() => toast.error('复制失败'))
-                          }
-                        >
-                          <Copy />
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <p className="max-w-64 whitespace-pre-wrap break-words text-sm">
-                      {a.notes || '—'}
-                    </p>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-xs">
-                    {formatDate(a.createdAt)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`编辑账号 ${a.label}`}
-                        onClick={() => setEditing(a)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`删除账号 ${a.label}`}
-                        onClick={() => setRemove(a)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <Tabs value={selected} onValueChange={select} className="min-w-0 gap-4">
+          <div className="flex min-w-0 items-center gap-3 border-b pb-2">
+            <div className="min-w-0 flex-1 overflow-x-auto">
+              <TabsList variant="line" aria-label="账号表格">
+                {[...items]
+                  .sort((a, b) =>
+                    a.id === 'default'
+                      ? -1
+                      : b.id === 'default'
+                        ? 1
+                        : a.createdAt - b.createdAt,
+                  )
+                  .map((t) => (
+                    <TabsTrigger key={t.id} value={t.id}>
+                      <Table2 />
+                      <span className="max-w-44 truncate">{t.name}</span>
+                    </TabsTrigger>
+                  ))}
+              </TabsList>
+            </div>
+            <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground lg:flex">
+              <ShieldCheck className="size-3.5" />
+              加密保存
+            </span>
+          </div>
+          {items.some((t) => t.id === selected) ? (
+            <TabsContent value={selected} className="min-w-0">
+              <AccountTableView
+                key={selected}
+                id={selected}
+                projects={projects.data?.projects ?? []}
+                projectFilter={params.get('project') || 'all'}
+                onProjectFilter={(v) =>
+                  setParams((old) => {
+                    const next = new URLSearchParams(old)
+                    if (v === 'all') next.delete('project')
+                    else next.set('project', v)
+                    return next
+                  })
+                }
+                onDeleted={() => select('default')}
+              />
+            </TabsContent>
+          ) : (
+            <EmptyState
+              title="表格已不存在"
+              description="请选择其他表格或新建一张表。"
+              action={
+                <Button onClick={() => select('default')}>返回账号总表</Button>
+              }
+            />
+          )}
+        </Tabs>
       )}
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>共 {items.length} 个账号</span>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={current <= 1}
-            onClick={() => setPage(current - 1)}
-          >
-            上一页
-          </Button>
-          {current} / {count}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={current >= count}
-            onClick={() => setPage(current + 1)}
-          >
-            下一页
-          </Button>
-        </div>
-      </div>
-      {editing !== undefined && (
-        <AccountEditor
-          account={editing ?? undefined}
+      {creating && (
+        <TableBuilder
           projects={projects.data?.projects ?? []}
-          projectId={project === 'all' ? '' : project}
-          onClose={() => {
-            setEditing(undefined)
-            setVisible({})
+          onClose={() => setCreating(false)}
+          onSave={async (input) => {
+            const table = await accountTablesApi.saveTable(undefined, input)
+            await client.invalidateQueries({ queryKey: ['account-tables'] })
+            select(table.id)
+            toast.success('表格已创建，开始添加记录吧')
           }}
         />
       )}
-      {importOpen && (
-        <AccountImport
-          projects={projects.data?.projects ?? []}
-          onClose={() => setImportOpen(false)}
-        />
-      )}
-      <ConfirmDialog
-        open={!!remove}
-        onOpenChange={(v) => !v && setRemove(undefined)}
-        title="删除账号？"
-        description={`将永久删除「${remove?.label ?? ''}」的账号、密码与备注。`}
-        confirmText="删除账号"
-        destructive
-        loading={deleting}
-        onConfirm={() => {
-          if (!remove) return
-          setDeleting(true)
-          workspaceApi
-            .deleteAccount(remove.id)
-            .then(() => {
-              refresh()
-              setRemove(undefined)
-              setVisible({})
-            })
-            .catch((e) => toast.error(e.message))
-            .finally(() => setDeleting(false))
-        }}
-      />
     </div>
   )
 }
-function AccountEditor({
-  account,
+function AccountTableView({
+  id,
   projects,
-  projectId,
-  onClose,
+  projectFilter,
+  onProjectFilter,
+  onDeleted,
 }: {
-  account?: Account
+  id: string
   projects: Project[]
-  projectId: string
-  onClose: () => void
+  projectFilter: string
+  onProjectFilter: (id: string) => void
+  onDeleted: () => void
 }) {
   const client = useQueryClient()
-  const [value, setValue] = useState({
-    projectId: account?.projectId || projectId || projects[0]?.id || '',
-    label: account?.label || '',
-    username: account?.username || '',
-    password: '',
-    notes: account?.notes || '',
-    url: account?.url || '',
-    createdAt: new Date((account?.createdAt ?? Date.now() / 1000) * 1000)
-      .toISOString()
-      .slice(0, 16),
+  const query = useQuery({
+    queryKey: ['account-rows', id],
+    queryFn: () => accountTablesApi.rows(id),
   })
-  const [clear, setClear] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const change = (key: keyof typeof value, v: string) =>
-    setValue((old) => ({ ...old, [key]: v }))
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    setPending(true)
-    setError('')
-    try {
-      await workspaceApi.saveAccount(account?.id, {
-        ...value,
-        password: clear ? '' : value.password || undefined,
-        createdAt: Math.floor(Date.parse(value.createdAt + 'Z') / 1000),
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<{ id: string; direction: 'asc' | 'desc' }>()
+  const [page, setPage] = useState(1)
+  const [builder, setBuilder] = useState<{ column?: string; add?: boolean }>()
+  const [editor, setEditor] = useState<{ row?: AccountRow }>()
+  const [importing, setImporting] = useState(false)
+  const [remove, setRemove] = useState<AccountRow | 'table'>()
+  const [deleting, setDeleting] = useState(false)
+  const [savingSchema, setSavingSchema] = useState(false)
+  const [dragged, setDragged] = useState<string>()
+  const busyRows = useRef(new Set<string>())
+  const [pendingRows, setPendingRows] = useState(new Set<string>())
+  const [saved, setSaved] = useState(false)
+  const table = query.data?.table
+  const columns = table?.columns ?? []
+  const projectColumns = columns.filter((c) => c.type === 'project')
+  const items = useMemo(() => {
+    if (!query.data) return []
+    const columns = query.data.table.columns.filter(
+      (c) => c.type !== 'password',
+    )
+    const needle = search.toLocaleLowerCase()
+    const result = query.data.rows.filter(
+      (row) =>
+        (projectFilter === 'all' ||
+          !columns.some((c) => c.type === 'project') ||
+          columns.some(
+            (c) => c.type === 'project' && row.values[c.id] === projectFilter,
+          )) &&
+        (!needle ||
+          columns.some((c) =>
+            cellText(row.values[c.id], c, projects)
+              .toLocaleLowerCase()
+              .includes(needle),
+          )),
+    )
+    const col = columns.find((c) => c.id === sort?.id)
+    if (col && sort)
+      result.sort((a, b) => {
+        const av = a.values[col.id],
+          bv = b.values[col.id]
+        const value =
+          col.type === 'number'
+            ? Number(av ?? -Infinity) - Number(bv ?? -Infinity)
+            : col.type === 'switch'
+              ? Number(av === true) - Number(bv === true)
+              : cellText(av, col, projects).localeCompare(
+                  cellText(bv, col, projects),
+                  'zh-CN',
+                  { numeric: true },
+                )
+        return sort.direction === 'asc' ? value : -value
       })
-      await client.invalidateQueries({ queryKey: ['accounts'] })
-      onClose()
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setPending(false)
-    }
-  }
-  return (
-    <Dialog open onOpenChange={(v) => !v && !pending && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{account ? '编辑账号' : '新增账号'}</DialogTitle>
-          <DialogDescription>
-            每条账号可有独立密码、备注和创建时间。
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={save} className="flex flex-col gap-4">
-          <FieldGroup>
-            <Field>
-              <FieldLabel>所属项目</FieldLabel>
-              <ProjectSelect
-                projects={projects}
-                value={value.projectId}
-                onChange={(v) => change('projectId', v)}
-              />
-            </Field>
-            {(
-              [
-                { key: 'label', label: '账号名称' },
-                { key: 'username', label: '用户名 / 账号' },
-                { key: 'url', label: '登录网址' },
-              ] as const
-            ).map((f) => (
-              <Field key={f.key}>
-                <FieldLabel htmlFor={`account-${f.key}`}>{f.label}</FieldLabel>
-                <Input
-                  id={`account-${f.key}`}
-                  required={f.key === 'label'}
-                  value={value[f.key]}
-                  onChange={(e) => change(f.key, e.target.value)}
-                />
-              </Field>
-            ))}
-            <Field>
-              <FieldLabel htmlFor="account-password">密码</FieldLabel>
-              <PasswordInput
-                id="account-password"
-                autoComplete="new-password"
-                value={value.password}
-                disabled={clear}
-                onChange={(e) => change('password', e.target.value)}
-              />
-              <FieldDescription>
-                {account ? '留空保留原密码。' : '密码会加密写入资料库。'}
-              </FieldDescription>
-              {account && (
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={clear}
-                    onCheckedChange={(v) => setClear(v === true)}
-                  />
-                  清空已保存密码
-                </label>
-              )}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-notes">备注</FieldLabel>
-              <Textarea
-                id="account-notes"
-                value={value.notes}
-                onChange={(e) => change('notes', e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="account-created">创建时间（UTC）</FieldLabel>
-              <Input
-                id="account-created"
-                type="datetime-local"
-                required
-                value={value.createdAt}
-                onChange={(e) => change('createdAt', e.target.value)}
-              />
-            </Field>
-          </FieldGroup>
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <Button disabled={pending} type="submit">
-            {pending && <LoaderCircle className="animate-spin" />}保存账号
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-function AccountImport({
-  projects,
-  onClose,
-}: {
-  projects: Project[]
-  onClose: () => void
-}) {
-  const client = useQueryClient()
-  const file = useRef<HTMLInputElement>(null)
-  const [input, setInput] = useState<ImportInput>({
-    format: 'csv',
-    content: '',
-    commit: false,
-    projectId: '',
-    skipDuplicates: true,
-  })
-  const [preview, setPreview] = useState<ImportResult>()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const update = (v: Partial<ImportInput>) => {
-    setInput((old) => ({ ...old, ...v }))
-    setPreview(undefined)
-    setError('')
-  }
-  async function run(commit: boolean) {
-    setPending(true)
-    setError('')
+    return result
+  }, [query.data, search, sort, projectFilter, projects])
+  const pages = Math.max(1, Math.ceil(items.length / 50))
+  const current = Math.min(page, pages)
+  const visible = columns.filter((c) => !c.hidden)
+  async function saveSchema(value: TableInput) {
+    if (!table) return
+    setSavingSchema(true)
     try {
-      const result = await workspaceApi.importAccounts({ ...input, commit })
-      if (commit) {
-        await Promise.all([
-          client.invalidateQueries({ queryKey: ['accounts'] }),
-          client.invalidateQueries({ queryKey: ['projects'] }),
-        ])
-        toast.success(
-          `已导入 ${result.imported} 条，跳过 ${result.skipped} 条重复账号`,
-        )
-        onClose()
-      } else setPreview(result)
+      await accountTablesApi.saveTable(table.id, value)
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['account-rows', id] }),
+        client.invalidateQueries({ queryKey: ['account-tables'] }),
+        client.invalidateQueries({ queryKey: ['accounts'] }),
+      ])
+      toast.success('表格编排已保存')
     } catch (e) {
-      setError((e as Error).message)
+      await query.refetch()
+      throw e
     } finally {
-      setPending(false)
+      setSavingSchema(false)
     }
   }
-  return (
-    <Dialog open onOpenChange={(v) => !v && !pending && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>批量导入账号</DialogTitle>
-          <DialogDescription>
-            支持 CSV 和 JSON 数组。CSV 可带表头，也可直接粘贴账号数据行。
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              downloadFile(
-                '账号导入模板.csv',
-                '\uFEFF项目,名称,账号,密码,备注,网址,创建时间\n示例项目,管理后台,admin,请替换密码,示例备注,https://example.com,2026-01-01\n',
-                'text/csv;charset=utf-8',
-              )
+  async function saveRow(
+    row: AccountRow | undefined,
+    values: Record<string, CellValue>,
+  ) {
+    if (!table) return
+    const key = row?.id ?? 'new'
+    if (busyRows.current.has(key)) throw new Error('正在保存这条记录，请稍候')
+    busyRows.current.add(key)
+    setPendingRows(new Set(busyRows.current))
+    setSaved(false)
+    try {
+      const updated = await accountTablesApi.saveRow(table, row, values)
+      client.setQueryData<TableData>(['account-rows', id], (old) =>
+        old
+          ? {
+              ...old,
+              rows: row
+                ? old.rows.map((r) => (r.id === updated.id ? updated : r))
+                : [updated, ...old.rows],
             }
-          >
-            <Download />
-            CSV 模板
-          </Button>
-          <Button variant="outline" onClick={() => file.current?.click()}>
-            <Upload />
-            选择 CSV / JSON
-          </Button>
-          <input
-            ref={file}
-            type="file"
-            accept=".csv,.json"
-            className="hidden"
-            aria-label="选择账号导入文件"
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              if (!f) return
-              if (f.size > 1800000) {
-                setError('文件过大，请分成小于 1.8 MiB 的文件')
-                return
-              }
-              update({
-                content: await f.text(),
-                format: f.name.endsWith('.json') ? 'json' : 'csv',
-              })
-              e.target.value = ''
-            }}
-          />
+          : old,
+      )
+      setSaved(true)
+      void client.invalidateQueries({ queryKey: ['accounts'] })
+    } catch (e) {
+      toast.error((e as Error).message)
+      await query.refetch()
+      throw e
+    } finally {
+      busyRows.current.delete(key)
+      setPendingRows(new Set(busyRows.current))
+    }
+  }
+  if (query.isPending) return <Skeleton className="h-80" />
+  if (query.isError || !table)
+    return (
+      <EmptyState
+        title="无法读取记录"
+        description={query.error?.message ?? '表格不存在'}
+        action={<Button onClick={() => void query.refetch()}>重试</Button>}
+      />
+    )
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="flex items-start justify-between gap-3 p-5">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Table2 className="size-5" />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 className="truncate font-semibold">{table.name}</h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {table.description || '添加记录，或编排列来组织你的信息。'}
+              </p>
+            </div>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="表格操作">
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => setBuilder({})}>
+                  <Pencil />
+                  表格设置
+                </DropdownMenuItem>
+                {id === 'default' && (
+                  <DropdownMenuItem onSelect={() => setImporting(true)}>
+                    <Upload />
+                    导入 CSV / JSON
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem asChild>
+                  <Link to="/projects">管理项目</Link>
+                </DropdownMenuItem>
+                {id !== 'default' && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => setRemove('table')}
+                    >
+                      <Trash2 />
+                      删除表格
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-        <FieldGroup>
-          <Field>
-            <FieldLabel>导入项目</FieldLabel>
+        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
+          <InputGroup className="w-full sm:w-64">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              aria-label="搜索表格"
+              placeholder="搜索表格内容…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+            />
+          </InputGroup>
+          {!!projectColumns.length && (
             <Select
-              value={input.projectId || 'file'}
-              onValueChange={(v) =>
-                update({ projectId: v === 'file' ? '' : v })
-              }
+              value={projectFilter}
+              onValueChange={(v) => {
+                onProjectFilter(v)
+                setPage(1)
+              }}
             >
-              <SelectTrigger aria-label="导入目标项目">
+              <SelectTrigger aria-label="筛选项目" className="w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="file">
-                    使用文件中的项目名称（自动创建）
-                  </SelectItem>
+                  <SelectItem value="all">全部项目</SelectItem>
                   {projects.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name}
@@ -655,80 +404,347 @@ function AccountImport({
                 </SelectGroup>
               </SelectContent>
             </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="account-import-content">文件内容</FieldLabel>
-            <Textarea
-              id="account-import-content"
-              className="min-h-36 font-mono"
-              aria-describedby="account-import-help"
-              value={input.content}
-              onChange={(e) => update({ content: e.target.value })}
-              placeholder="项目,名称,账号,密码,备注,网址,创建时间"
-            />
-            <FieldDescription id="account-import-help">
-              无表头时须按项目、名称、账号、密码、备注、网址、创建时间排列，共 7 列。
-              日期支持 2026-11-03 或 2026/11/03 11:13，未指定时区按 UTC。
-            </FieldDescription>
-          </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={input.skipDuplicates}
-              onCheckedChange={(v) => update({ skipDuplicates: v === true })}
-            />
-            跳过相同项目、名称和用户名的重复账号
-          </label>
-        </FieldGroup>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription className="whitespace-pre-wrap">
-              {error}
-            </AlertDescription>
-          </Alert>
-        )}
-        {preview && (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm">
-              可导入 {preview.imported} 条，跳过 {preview.skipped} 条，新建{' '}
-              {preview.newProjects} 个项目。
-            </p>
-            <div className="max-h-40 overflow-auto rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>名称</TableHead>
-                    <TableHead>账号</TableHead>
-                    <TableHead>密码</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preview.accounts.slice(0, 50).map((a) => (
-                    <TableRow key={a.id}>
-                      <TableCell>{a.label}</TableCell>
-                      <TableCell>{a.username}</TableCell>
-                      <TableCell>
-                        {a.passwordConfigured ? '••••••••' : '未设置'}
-                      </TableCell>
-                    </TableRow>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <ArrowUpDown data-icon="inline-start" />
+                {sort && columns.some((c) => c.id === sort.id)
+                  ? columns.find((c) => c.id === sort.id)?.name
+                  : '排序'}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => setSort(undefined)}>
+                  默认顺序
+                </DropdownMenuItem>
+                {columns
+                  .filter((c) => c.type !== 'password')
+                  .map((c) => (
+                    <DropdownMenuItem
+                      key={c.id}
+                      onSelect={() =>
+                        setSort({
+                          id: c.id,
+                          direction:
+                            sort?.id === c.id && sort.direction === 'asc'
+                              ? 'desc'
+                              : 'asc',
+                        })
+                      }
+                    >
+                      {c.name}
+                      {sort?.id === c.id &&
+                        (sort.direction === 'asc' ? (
+                          <ArrowUp />
+                        ) : (
+                          <ArrowDown />
+                        ))}
+                    </DropdownMenuItem>
                   ))}
-                </TableBody>
-              </Table>
-            </div>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              aria-label="编排列"
+              variant="outline"
+              disabled={savingSchema || pendingRows.size > 0}
+              onClick={() => setBuilder({})}
+            >
+              <Columns3 data-icon="inline-start" />
+              编排列
+              {columns.some((c) => c.hidden) && (
+                <span>· {columns.filter((c) => c.hidden).length} 列隐藏</span>
+              )}
+            </Button>
+            <Button disabled={savingSchema} onClick={() => setEditor({})}>
+              <Plus data-icon="inline-start" />
+              新增记录
+            </Button>
+          </div>
+        </div>
+        <Table
+          className="table-fixed"
+          style={{
+            minWidth: visible.reduce((sum, c) => sum + c.width, 0) + 120,
+          }}
+        >
+          <colgroup>
+            <col style={{ width: 52 }} />
+            {visible.map((c) => (
+              <col key={c.id} style={{ width: c.width }} />
+            ))}
+            <col style={{ width: 68 }} />
+          </colgroup>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-center">#</TableHead>
+              {visible.map((c) => {
+                const Icon = fieldTypes[c.type].icon
+                return (
+                  <TableHead
+                    key={c.id}
+                    draggable={!savingSchema && pendingRows.size === 0}
+                    onDragStart={(e) => {
+                      setDragged(c.id)
+                      e.dataTransfer.setData('text/plain', c.id)
+                      e.dataTransfer.effectAllowed = 'move'
+                    }}
+                    onDragEnd={() => setDragged(undefined)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      if (!dragged || dragged === c.id || savingSchema) return
+                      const reordered = [...columns]
+                      const from = reordered.findIndex((c) => c.id === dragged)
+                      const to = reordered.findIndex((col) => col.id === c.id)
+                      if (from < 0 || to < 0) return
+                      reordered.splice(to, 0, reordered.splice(from, 1)[0])
+                      setDragged(undefined)
+                      void saveSchema({ ...table, columns: reordered }).catch(
+                        (e) => toast.error(e.message),
+                      )
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-1">
+                      <GripVertical className="size-3 shrink-0 cursor-grab text-muted-foreground" />
+                      <Button
+                        variant="ghost"
+                        className="min-w-0 flex-1 justify-start"
+                        onClick={() => setBuilder({ column: c.id })}
+                        disabled={savingSchema || pendingRows.size > 0}
+                        aria-label={`配置 ${c.name}`}
+                      >
+                        <Icon data-icon="inline-start" />
+                        <span className="truncate">
+                          {c.name}
+                          {c.required && ' *'}
+                        </span>
+                      </Button>
+                      {sort?.id === c.id &&
+                        (sort.direction === 'asc' ? (
+                          <ArrowUp className="size-3" />
+                        ) : (
+                          <ArrowDown className="size-3" />
+                        ))}
+                    </div>
+                  </TableHead>
+                )
+              })}
+              <TableHead>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="添加新列"
+                  disabled={
+                    savingSchema ||
+                    pendingRows.size > 0 ||
+                    columns.length >= 100
+                  }
+                  onClick={() => setBuilder({ add: true })}
+                >
+                  <Plus />
+                </Button>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.slice((current - 1) * 50, current * 50).map((row, index) => (
+              <TableRow key={row.id}>
+                <TableCell className="text-center text-xs text-muted-foreground">
+                  {(current - 1) * 50 + index + 1}
+                </TableCell>
+                {visible.map((c) => (
+                  <TableCell key={c.id}>
+                    <AccountCell
+                      key={`${row.revision}-${table.revision}`}
+                      tableId={id}
+                      row={row}
+                      column={c}
+                      projects={projects}
+                      disabled={savingSchema || pendingRows.has(row.id)}
+                      onSave={(value) => saveRow(row, { [c.id]: value })}
+                    />
+                  </TableCell>
+                ))}
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`记录 ${index + 1} 操作`}
+                        disabled={pendingRows.has(row.id)}
+                      >
+                        <MoreHorizontal />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem onSelect={() => setEditor({ row })}>
+                          <Pencil />
+                          编辑记录
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setRemove(row)}
+                        >
+                          <Trash2 />
+                          删除记录
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {!items.length && (
+          <EmptyState
+            icon={<Table2 />}
+            title={
+              search || projectFilter !== 'all'
+                ? '没有匹配的记录'
+                : '这张表，等你来填写'
+            }
+            description={
+              search || projectFilter !== 'all'
+                ? '试试其他关键词或取消项目筛选。'
+                : '先编排列，定义你需要的信息；再添加第一条记录。'
+            }
+            action={
+              search || projectFilter !== 'all' ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('')
+                    onProjectFilter('all')
+                  }}
+                >
+                  清除筛选
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setEditor({})}>
+                  <Plus data-icon="inline-start" />
+                  新增记录
+                </Button>
+              )
+            }
+          />
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
+          <span>
+            共 {query.data.rows.length} 条记录
+            {items.length !== query.data.rows.length &&
+              ` · 筛选出 ${items.length} 条`}{' '}
+            · {columns.length} 列
+          </span>
+          <span className="flex items-center gap-1.5" role="status">
+            {pendingRows.size || savingSchema ? (
+              <>
+                <LoaderCircle className="size-3.5 animate-spin" />
+                保存中…
+              </>
+            ) : saved ? (
+              <>
+                <Check className="size-3.5" />
+                已保存
+              </>
+            ) : (
+              '点击单元格编辑 · 拖动表头排序'
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span>密码按需查看，30 秒后自动隐藏。</span>
+        {pages > 1 && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={current <= 1}
+              onClick={() => setPage(current - 1)}
+            >
+              上一页
+            </Button>
+            <span>
+              {current} / {pages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={current >= pages}
+              onClick={() => setPage(current + 1)}
+            >
+              下一页
+            </Button>
           </div>
         )}
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            disabled={pending || !input.content}
-            onClick={() => void run(false)}
-          >
-            校验并预览
-          </Button>
-          <Button disabled={pending || !preview} onClick={() => void run(true)}>
-            {pending && <LoaderCircle className="animate-spin" />}确认导入
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+      {builder && (
+        <TableBuilder
+          table={table}
+          initialColumn={builder.column}
+          addColumn={builder.add}
+          projects={projects}
+          onClose={() => setBuilder(undefined)}
+          onSave={saveSchema}
+        />
+      )}
+      {editor && (
+        <RecordEditor
+          table={table}
+          row={editor.row}
+          projects={projects}
+          onClose={() => setEditor(undefined)}
+          onSave={(values) => saveRow(editor.row, values)}
+        />
+      )}
+      {importing && (
+        <AccountImport
+          projects={projects}
+          onClose={() => setImporting(false)}
+        />
+      )}
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(v) => !v && !deleting && setRemove(undefined)}
+        title={remove === 'table' ? '删除这张表格？' : '删除这条记录？'}
+        description={
+          remove === 'table'
+            ? `将永久删除「${table.name}」及其中的 ${query.data.rows.length} 条记录和密码。`
+            : '将永久删除这条记录的所有字段和密码。'
+        }
+        confirmText={remove === 'table' ? '删除表格' : '删除记录'}
+        destructive
+        loading={deleting}
+        onConfirm={async () => {
+          if (!remove) return
+          setDeleting(true)
+          try {
+            if (remove === 'table') {
+              await accountTablesApi.deleteTable(table)
+              await client.invalidateQueries({ queryKey: ['account-tables'] })
+              client.removeQueries({ queryKey: ['account-rows', id] })
+              onDeleted()
+            } else {
+              await accountTablesApi.deleteRow(table, remove)
+              await query.refetch()
+            }
+            setRemove(undefined)
+            toast.success('已删除')
+          } catch (e) {
+            toast.error((e as Error).message)
+            await query.refetch()
+          } finally {
+            setDeleting(false)
+          }
+        }}
+      />
+    </div>
   )
 }
