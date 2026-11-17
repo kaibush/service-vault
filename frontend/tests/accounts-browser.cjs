@@ -30,7 +30,7 @@ const pass = (s) => {
     urls: ['https://visora.lvyrix.com/*'],
   })
   await page.setViewport({ width: 1440, height: 1000 })
-  async function click(selector) {
+  async function click(selector, options) {
     await page.waitForSelector(selector, { visible: true })
     await page.waitForFunction(
       (selector) =>
@@ -40,7 +40,7 @@ const pass = (s) => {
       selector,
     )
     await settled()
-    await page.click(selector)
+    await page.click(selector, options)
   }
   async function settled() {
     await page.waitForFunction(() =>
@@ -244,11 +244,24 @@ const pass = (s) => {
       false,
     )
     await click('[aria-label="编辑 账号：hello@example.com"]')
+    assert.equal(await page.$('tbody input[aria-label="账号"]'), null)
+    const rowBeforeEdit = (await tableData(tableId)).rows[0]
+    await click('[aria-label="双击编辑 密码"]')
+    assert.equal(await page.$('tbody input[aria-label="密码"]'), null)
+    assert.deepEqual((await tableData(tableId)).rows[0], rowBeforeEdit)
+    await click('[aria-label="编辑 账号：hello@example.com"]', {
+      count: 2,
+    })
     await fill('tbody input[aria-label="账号"]', 'updated@example.com')
     await click('[aria-label="保存 账号"]')
     await waitSaved()
     await page.reload({ waitUntil: 'networkidle0' })
     await page.waitForSelector('[aria-label="编辑 账号：updated@example.com"]')
+    await click('[aria-label="双击编辑 密码"]', { count: 2 })
+    await page.waitForSelector('tbody input[aria-label="密码"]')
+    await fill('tbody input[aria-label="密码"]', 'discarded-secret')
+    await click('[aria-label="取消编辑 密码"]')
+    assert.equal(await page.$('tbody input[aria-label="密码"]'), null)
     await click('[aria-label="查看 密码"]')
     await page.waitForFunction(() =>
       document
@@ -262,16 +275,21 @@ const pass = (s) => {
       ),
     )
     pass(
-      'Inline text and switch edits survive reload; password reveal/hide works',
+      'Single clicks leave account/password cells unchanged; double-click editing saves text and cancels password changes; reveal/hide works',
     )
     await click('[aria-label="编辑 账号：updated@example.com"]')
+    await page.keyboard.press('Enter')
     await fill('tbody input[aria-label="账号"]', 'discarded@example.com')
     await page.keyboard.press('Escape')
     assert.equal(
       (await tableData(tableId)).rows[0].values[col('账号')],
       'updated@example.com',
     )
-    pass('Escape cancels an inline edit without saving it')
+    await page.focus('[aria-label="编辑 账号：updated@example.com"]')
+    await page.keyboard.press('Space')
+    await page.waitForSelector('tbody input[aria-label="账号"]')
+    await page.keyboard.press('Escape')
+    pass('Enter and Space start keyboard edits; Escape cancels without saving')
 
     await click('[aria-label="编排列"]')
     await text('账号', '[role=dialog] button')

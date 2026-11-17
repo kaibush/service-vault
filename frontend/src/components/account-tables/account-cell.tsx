@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import {
   Check,
   Copy,
@@ -131,9 +131,21 @@ export function AccountCell({
       </form>
     )
   const edit = () => {
+    if (disabled) return
     setDraft(column.type === 'password' ? null : (value ?? null))
     setSecret(undefined)
     setEditing(true)
+  }
+  const editTriggerProps = {
+    className:
+      'flex min-h-8 min-w-0 flex-1 items-center rounded px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+    disabled,
+    title: `双击编辑 ${column.name}（也可按 Enter 或空格）`,
+    onDoubleClick: edit,
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      // Keyboard and assistive activation have no pointer click count.
+      if (event.detail === 0) edit()
+    },
   }
   if (column.type === 'switch')
     return (
@@ -162,13 +174,19 @@ export function AccountCell({
   if (column.type === 'password')
     return (
       <div className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 truncate font-mono text-sm">
-          {secret !== undefined
-            ? secret || '空密码'
-            : row.secrets[column.id]
-              ? '••••••••'
-              : '未设置'}
-        </span>
+        <button
+          type="button"
+          aria-label={`双击编辑 ${column.name}`}
+          {...editTriggerProps}
+        >
+          <span className="truncate font-mono text-sm">
+            {secret !== undefined
+              ? secret || '空密码'
+              : row.secrets[column.id]
+                ? '••••••••'
+                : '未设置'}
+          </span>
+        </button>
         {row.secrets[column.id] && (
           <Button
             size="icon"
@@ -237,10 +255,8 @@ export function AccountCell({
     <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
-        className="flex min-h-8 min-w-0 flex-1 items-center rounded px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         aria-label={`编辑 ${column.name}${display ? `：${display}` : ''}`}
-        disabled={disabled}
-        onClick={edit}
+        {...editTriggerProps}
       >
         {Array.isArray(value) ? (
           <span className="flex flex-wrap gap-1">
