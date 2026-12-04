@@ -273,6 +273,7 @@ function AccountTableView({
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ id: string; direction: 'asc' | 'desc' }>()
   const [page, setPage] = useState(1)
+  const [selectedRowId, setSelectedRowId] = useState<string>()
   const [builder, setBuilder] = useState<{ column?: string; add?: boolean }>()
   const [editor, setEditor] = useState<{ row?: AccountRow }>()
   const [importing, setImporting] = useState(false)
@@ -596,7 +597,12 @@ function AccountTableView({
           </TableHeader>
           <TableBody>
             {items.slice((current - 1) * 50, current * 50).map((row, index) => (
-              <TableRow key={row.id}>
+              <TableRow
+                key={row.id}
+                data-state={selectedRowId === row.id ? 'selected' : undefined}
+                onClickCapture={() => setSelectedRowId(row.id)}
+                onFocusCapture={() => setSelectedRowId(row.id)}
+              >
                 <TableCell className="text-center text-xs text-muted-foreground">
                   {(current - 1) * 50 + index + 1}
                 </TableCell>
